@@ -440,6 +440,7 @@ function buildMultiProviderGroups(providerNames) {
         "DIRECT",
       ],
     },
+    // Strictly keep ONLY verified AI-clean options inside 🤖 AI 专线 (no unverified regional shortcuts)
     {
       name: "🤖 AI 专线",
       type: "select",
@@ -450,9 +451,9 @@ function buildMultiProviderGroups(providerNames) {
       ],
       use: providerNames,
       filter: RE2_US,
-      ...(USER_OPTIONS.pollutedOrUnstableUsRegex
-        ? { "exclude-filter": `(?i)${USER_OPTIONS.pollutedOrUnstableUsRegex}` }
-        : {}),
+      "exclude-filter": USER_OPTIONS.pollutedOrUnstableUsRegex
+        ? `(?i)测试|\\btest\\b|${USER_OPTIONS.pollutedOrUnstableUsRegex}`
+        : "(?i)测试|\\btest\\b",
     },
     {
       name: "📺 视频流媒体",
@@ -606,16 +607,13 @@ function main(config, profileName) {
         "DIRECT",
       ]),
     },
+    // Single-subscription 🤖 AI 专线: strictly keep ONLY verified AI-clean US group & verified nodes (exclude unverified regional/HK groups)
     {
       name: "🤖 AI 专线",
       type: "select",
       proxies: unique([
         ...extraNames,
         hasGroup("🇺🇸 美国自动优选") ? "🇺🇸 美国自动优选" : null,
-        hasGroup("🇯🇵 日本自动") ? "🇯🇵 日本自动" : null,
-        hasGroup("🇹🇼 台湾自动") ? "🇹🇼 台湾自动" : null,
-        hasGroup("🇸🇬 新加坡自动") ? "🇸🇬 新加坡自动" : null,
-        "🚀 日常出海",
         ...usAll,
       ]),
     },

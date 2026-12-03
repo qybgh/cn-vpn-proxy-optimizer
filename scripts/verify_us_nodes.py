@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """
-Zero-dependency Real-US & Anti-Pollution Node Verifier for cn-vpn-proxy-optimizer.
-Spins up a temporary isolated Mihomo instance on random high ports to verify every
-US-named node against 3 strict criteria:
-  1. Physical Exit Country: Cloudflare cdn-cgi/trace -> loc == "US" (rejects fake-US relays)
-  2. Google/AGY GeoIP Cleanliness: Gemini API gate -> rejects "User location is not supported" ("送中" IPs)
-  3. Consecutive Stability: 3x back-to-back HTTPS POSTs without TLS EOF or timeout drops
-Outputs JSON with clean_us_nodes, rejected_us_nodes, and suggested exclude_regex.
+Zero-dependency Real-US & Full AI-Suite Node Verifier for cn-vpn-proxy-optimizer.
+Audits EVERY candidate node destined for US groups and [🤖 AI 专线] (across all multipliers)
+against 3 strict real-world gates:
+  1. OpenAI Region Gate (parallel via Mihomo): ios.chat.openai.com -> HTTP 200 (blocks HK/CN/403)
+  2. Physical Exit Country: Cloudflare cdn-cgi/trace -> loc == "US" (blocks fake-US relays)
+  3. Google Gemini / AGY Anti-Pollution + Consecutive Stability: 3x back-to-back API POSTs
+     without "User location is not supported" ("送中" IPs) or TLS EOF / packet-loss drops.
+Outputs JSON with clean_us_nodes, rejected_us_nodes, and ready-to-use exclude_regex.
 """
 
 import argparse
@@ -17,8 +18,14 @@ import subprocess
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
-from pathlib import Path
+
+CHROME_UA = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+OPENAI_STATUS_URL = "https://ios.chat.openai.com/public-api/mobile/server_status/v1"
 
 
 def find_mihomo_binary():
@@ -35,7 +42,7 @@ def find_mihomo_binary():
     return "mihomo"
 
 
-def verify_subscription_us_nodes(mihomo_bin, data_dir, profile_paths, rounds=3):
+def verify_subscription_us_nodes(mihomo_bin, data_dir, profile_paths, rounds=5):
     providers_yaml = []
     prov_names = []
     for idx, p in enumerate(profile_paths):
@@ -96,6 +103,14 @@ proxy-groups:
         with urllib.request.urlopen(f"http://127.0.0.1:{ctrl_port}/proxies/AUDIT_US", timeout=3) as r:
             us_nodes = json.loads(r.read().decode()).get("all", [])
 
+        # Gate 1 (Parallel): OpenAI Region Gate (expected=200)
+        q_url = urllib.parse.quote(OPENAI_STATUS_URL, safe="")
+        with urllib.request.urlopen(
+            f"http://127.0.0.1:{ctrl_port}/group/AUDIT_US/delay?url={q_url}&timeout=4000&expected=200",
+            timeout=10,
+        ) as r:
+            openai_ok = json.loads(r.read().decode())
+
         urllib.request.urlopen(
             urllib.request.Request(
                 f"http://127.0.0.1:{ctrl_port}/proxies/GLOBAL",
@@ -114,6 +129,10 @@ proxy-groups:
 
         for node in us_nodes:
             raw_name = re.sub(r"^\[Sub\d+\]\s*", "", node)
+            if node not in openai_ok:
+                rejected_nodes.append({"node": raw_name, "reason": "openai_403_or_timeout"})
+                continue
+
             urllib.request.urlopen(
                 urllib.request.Request(
                     f"http://127.0.0.1:{ctrl_port}/proxies/AUDIT_US",
@@ -124,24 +143,26 @@ proxy-groups:
                 timeout=2,
             )
 
-            # Gate 1: Cloudflare Exit Country == US
+            # Gate 2: Cloudflare Exit Country == US
             cf_loc = "TIMEOUT"
-            t0 = time.time()
             try:
-                with opener.open("https://www.cloudflare.com/cdn-cgi/trace", timeout=4) as resp:
+                req_cf = urllib.request.Request(
+                    "https://www.cloudflare.com/cdn-cgi/trace",
+                    headers={"User-Agent": CHROME_UA},
+                )
+                with opener.open(req_cf, timeout=3.5) as resp:
                     body = resp.read().decode("utf-8", errors="ignore")
                     m = re.search(r"^loc=(.+)$", body, re.M)
                     cf_loc = m.group(1).strip() if m else "UNKNOWN"
             except Exception:
-                rejected_nodes.append({"node": raw_name, "reason": "unreachable_or_timeout"})
+                rejected_nodes.append({"node": raw_name, "reason": "cf_trace_timeout"})
                 continue
-            rtt_ms = int((time.time() - t0) * 1000)
 
             if cf_loc != "US":
                 rejected_nodes.append({"node": raw_name, "reason": f"fake_us_exit_loc_{cf_loc}"})
                 continue
 
-            # Gate 2 & 3: Google Gemini / AGY GeoIP Cleanliness + N-round consecutive stability
+            # Gate 3: Google Gemini / AGY GeoIP Cleanliness + N-round consecutive stability
             passes = 0
             polluted = False
             for _ in range(rounds):
@@ -149,10 +170,10 @@ proxy-groups:
                     greq = urllib.request.Request(
                         "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=AIzaSyDummyGeoAuditKey000",
                         data=b'{"contents":[{"parts":[{"text":"ping"}]}]}',
-                        headers={"Content-Type": "application/json"},
+                        headers={"Content-Type": "application/json", "User-Agent": CHROME_UA},
                         method="POST",
                     )
-                    opener.open(greq, timeout=4.5)
+                    opener.open(greq, timeout=4.0)
                     passes += 1
                 except urllib.error.HTTPError as he:
                     err_body = he.read().decode("utf-8", errors="ignore")
@@ -169,7 +190,12 @@ proxy-groups:
             elif passes < rounds:
                 rejected_nodes.append({"node": raw_name, "reason": f"unstable_packet_loss_{passes}_of_{rounds}"})
             else:
-                clean_nodes.append({"node": raw_name, "cf_loc": cf_loc, "rtt_ms": rtt_ms, "stability": f"{passes}/{rounds}"})
+                clean_nodes.append({
+                    "node": raw_name,
+                    "cf_loc": cf_loc,
+                    "openai_delay_ms": openai_ok[node],
+                    "gemini_stability": f"{passes}/{rounds}",
+                })
 
     finally:
         proc.terminate()
@@ -180,19 +206,21 @@ proxy-groups:
         if os.path.exists(cfg_file):
             os.unlink(cfg_file)
 
-    escaped_bad = [re.escape(x["node"]) for x in rejected_nodes]
+    dedup_bad = list(dict.fromkeys(re.escape(x["node"]) for x in rejected_nodes))
     return {
         "clean_us_nodes": clean_nodes,
         "rejected_us_nodes": rejected_nodes,
-        "exclude_regex": "|".join(escaped_bad) if escaped_bad else "",
+        "exclude_regex": "|".join(dedup_bad) if dedup_bad else "",
     }
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Audit US proxy nodes for real US exit, Google GeoIP cleanliness, and stability.")
+    parser = argparse.ArgumentParser(
+        description="Audit ALL AI/US candidate nodes for real US exit, OpenAI 200, Google GeoIP cleanliness, and stability."
+    )
     parser.add_argument("--data-dir", required=True, help="Mihomo data directory containing geoip.dat/geosite.dat")
     parser.add_argument("--profiles", nargs="+", required=True, help="One or more subscription YAML files to audit")
-    parser.add_argument("--rounds", type=int, default=3, help="Consecutive stability test rounds per node (default: 3)")
+    parser.add_argument("--rounds", type=int, default=5, help="Consecutive stability test rounds per node (default: 5)")
     args = parser.parse_args()
 
     mihomo_bin = find_mihomo_binary()

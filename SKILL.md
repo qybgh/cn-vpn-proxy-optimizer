@@ -90,13 +90,13 @@ Wait for explicit user confirmation before modifying any system or client config
 
 1. **Create Timestamped Backup + Rollback Script**:
    - Back up all target config files (`verge.yaml`, `config.yaml`, `dns_config.yaml`, `profiles.yaml`, `Merge.yaml`, `Script.js`, and ProxyBridge `.plist` if touched) into a dedicated backup directory and generate an executable `rollback.sh`.
-2. **Verify Pure-US Exit & Filter Polluted/Unstable Nodes (`verify_us_nodes.py`)**:
-   - Never rely solely on regex matching `"美国|US"` in node names (providers may mislabel non-US relays, have IPs polluted/"送中" in Google's GeoIP database causing `"User location is not supported for the API use."`, or suffer high packet loss).
-   - Run [verify_us_nodes.py](./scripts/verify_us_nodes.py) against the user's subscription file(s):
+2. **Verify Pure-US Exit & Enforce 100% AI-Group Purity (`verify_us_nodes.py`)**:
+   - **Every single item inside `🤖 AI 专线` (both aggregated auto-groups AND individual selectable nodes, across all multipliers) MUST pass real verification**—never leave unverified regional shortcuts (like HK/JP/SG) or untested nodes inside `🤖 AI 专线`.
+   - Run [verify_us_nodes.py](./scripts/verify_us_nodes.py) against the user's subscription file(s) (audits OpenAI `200` + Cloudflare `loc == "US"` + 3x consecutive Google Gemini API anti-"送中" & stability):
      ```bash
      python3 <skill_dir>/scripts/verify_us_nodes.py --data-dir "<clash_config_dir>" --profiles <sub1.yaml> [sub2.yaml ...]
      ```
-   - Feed the returned `exclude_regex` into `USER_OPTIONS.pollutedOrUnstableUsRegex` in `Script.js`, AND keep `US_AI_VERIFY_URL` (`https://ios.chat.openai.com/public-api/mobile/server_status/v1` with `"expected-status": "200"`) enabled on all US groups so Mihomo also enforces a real-time anti-fake-US gate continuously!
+   - Feed the returned `exclude_regex` into `USER_OPTIONS.pollutedOrUnstableUsRegex` in `Script.js` (applied to BOTH US auto-groups AND the `🤖 AI 专线` group's node list!), AND keep `US_AI_VERIFY_URL` (`https://ios.chat.openai.com/public-api/mobile/server_status/v1` with `"expected-status": "200"`) enabled on all US groups for continuous real-time enforcement!
 3. **Generate Configuration from Templates**:
    - Use [mihomo-script-template.js](./references/mihomo-script-template.js) and client guidelines in [scenarios-and-clients.md](./references/scenarios-and-clients.md).
    - Apply **Anti-Spoofing Test URL**: Use `https://cp.cloudflare.com/generate_204` for Asia/general groups and `expected-status: "200"` on `ios.chat.openai.com` for US/AI groups, with `unified-delay: true`, `tolerance: 50`, and quality-first node sorting (`IEPL/IPLC/专线/CN2/9929/V6` before `中转/直连`).
