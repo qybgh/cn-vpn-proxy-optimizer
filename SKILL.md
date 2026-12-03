@@ -1,0 +1,123 @@
+---
+name: cn-vpn-proxy-optimizer
+description: >-
+  Use this skill when a user in Mainland China wants to inspect, optimize, or troubleshoot
+  Clash-family proxy clients (Clash Verge Rev, Mihomo Party, FlClash, Clash Nyanpasu, Stash),
+  coexist with a corporate intranet VPN (OpenVPN, AnyConnect, EasyConnect/aTrust, WireGuard, FortiClient),
+  coordinate multiple outbound VPN/proxy clients, or configure seamless per-app routing (ProxyBridge/Proxifier)
+  for Antigravity (AGY), Claude, Cursor, and developer tools.
+---
+
+# Mainland China Clash & Multi-VPN Coexistence Optimizer (`cn-vpn-proxy-optimizer`)
+
+This skill guides the agent through an automated, safe, 5-phase workflow to diagnose and optimize Clash/Mihomo-based proxy setups across Mainland China cities and ISPs—supporting standalone Clash, Clash + Corporate Intranet VPN, Clash + Secondary Outbound VPN, and automatic Antigravity (`agy`) / AI IDE acceleration via ProxyBridge.
+
+## Core Safety Guardrails
+
+1. **Never leak secrets**: Never print or log subscription tokens, URLs, passwords, UUIDs, or `.ovpn` private keys in chat output. Redact tokens when displaying diffs.
+2. **Persistence over raw edits**: Remote subscriptions auto-update and overwrite raw profile edits. Always write enhancements into the client's global override layer (e.g., Clash Verge Rev `profiles/Merge.yaml` + `profiles/Script.js` or Mihomo Party Override) unless generating a static override for Stash.
+3. **Zero-downtime atomic swap**: Never stop the user's running proxy in one turn and restart it in a later turn (doing so in Mainland China can sever the agent's own connection). Stage files, pre-validate offline with `mihomo -t`, and execute `quit -> backup/copy -> relaunch -> health-check -> auto-rollback on failure` inside a **single** self-contained shell script.
+
+---
+
+## 5-Phase Execution Workflow
+
+### Phase 1: Automated Non-Invasive Environment Detection
+
+Run the bundled zero-dependency detector script first:
+[detect_env.py](./scripts/detect_env.py)
+
+```bash
+python3 <skill_dir>/scripts/detect_env.py
+```
+
+Analyze the JSON output before talking to the user:
+- **OS, Active NICs & IPv6**: Check `network.has_global_ipv6` and `network.ipv6_isp_hint` (`CMCC` Mobile `2409::`, `CT` Telecom `240e::`, `CU` Unicom `2408::`). **Critical**: Only enable `ipv6: true` / `dns.ipv6: true` when `has_global_ipv6` is `true`; if `false`, force `ipv6: false` to prevent dual-stack Happy Eyeballs stalls!
+- **Clash Clients & Subscriptions**: Check detected client (`Clash Verge Rev`, `Mihomo Party`, `FlClash`, etc.), `mixed_port`, `tun_enabled`, `proxy_guard`, and subscription node distribution (regions, pseudo-nodes, `>=4x` high-multiplier nodes).
+- **Corporate / Secondary VPNs**: Check installed VPN apps and `network.vpn_tunnels` (`split-tunnel` vs `full-tunnel` default route hijack).
+- **AI Apps & Per-App Transparent Proxy**: Check whether `Antigravity` (`agy`), `Claude`, or `Cursor` are installed, and whether `ProxyBridge` / `Proxifier` is installed and pointing to the active Clash `mixed_port`.
+
+---
+
+### Phase 1.5: Bootstrap Onboarding (When No Clash Client Is Installed or Used)
+
+If `detect_env.py` shows `clash_clients` is empty (`[]`) **and** the user confirms they do not currently have or use a Clash-family client (e.g., fresh machine, using only a proprietary single-airport app, or looking for a primary outbound client):
+
+1. **Recommend `Clash Verge Rev` as the #1 Primary Outbound Client**:
+   - Explain why `Clash Verge Rev` (built on the modern `Mihomo` core) is the gold-standard primary client: lightweight Rust/Tauri UI, native support for persistent global `Merge.yaml` + `Script.js` (survives subscription auto-updates), multi-subscription management in one place, built-in Service Mode (`mips` TUN stack), and `Proxy Guard` for seamless corporate VPN coexistence.
+2. **Guide Installation & Initial Setup** (see Section 0 of [scenarios-and-clients.md](./references/scenarios-and-clients.md)):
+   - **macOS**: Offer `brew install --cask clash-verge-rev` (if `homebrew` is detected) or official `.dmg` (`aarch64` for Apple Silicon / `x64` for Intel from `https://www.clashverge.dev` or GitHub Releases), **plus** the mandatory Gatekeeper quarantine fix if blocked (`sudo xattr -rd com.apple.quarantine "/Applications/Clash Verge.app"`).
+   - **Windows / Linux**: Offer `winget install ClashVergeRev.ClashVergeRev` / official installer.
+   - **Import Subscription(s)**: Guide the user to open `Clash Verge Rev` -> **「订阅 (Profiles)」** -> paste their Clash/Universal subscription URL(s) and click **导入 (Import)** (if they have multiple subscriptions, import all of them into Clash Verge Rev rather than running multiple proprietary clients), and optionally click the shield icon next to **虚拟网卡模式** in **设置** to install **Service Mode (服务模式)**.
+3. **Pause & Resume**:
+   - Ask the user to reply once `Clash Verge Rev` is installed and at least one subscription is imported (or let you run `brew install --cask clash-verge-rev` for them first if they approve).
+   - Once confirmed, re-run `detect_env.py` to verify the imported subscription(s) and seamlessly proceed to **Phase 2 -> Phase 5**!
+   - *(Note: If `installed_clash_apps` already contains `Clash Verge.app` but `subscriptions` is empty, skip the download step and guide them straight to importing their subscription URL.)*
+
+---
+
+### Phase 2: Interactive Scenario & Requirement Confirmation
+
+Present a concise 5–8 line summary of what Phase 1 detected, then ask the user (using `ask_question` or concise numbered prompts) ONLY for missing context:
+
+1. **Confirm Scenario** (see [scenarios-and-clients.md](./references/scenarios-and-clients.md) for architecture rules):
+   - **Scenario 1 — Pure Standalone Clash Outbound**: Single Clash client for Mainland China daily browsing, dev tools, and AI. (Ask whether they prefer **System Proxy** or full **TUN Mode**; if AGY is installed and no Corporate VPN is used, TUN Mode covers AGY natively without needing ProxyBridge.)
+   - **Scenario 2 — Clash + Secondary Outbound VPN/Proxy**:
+     - *Mode 2A (Port/Config Merge — Recommended if secondary tool exposes local SOCKS5/HTTP/WireGuard)*: Inject the secondary outbound port into Mihomo `proxies` (optionally with `dialer-proxy`) so one Clash rule engine dispatches traffic cleanly.
+     - *Mode 2B (Closed Commercial VPN App or Dual Proprietary Clients + ProxyBridge)*: Keep at most ONE global TUN (or bind Clash `interface-name: <physical_nic>` to avoid VPN-over-VPN tunneling) and route specific apps via [proxybridge-guide.md](./references/proxybridge-guide.md).
+   - **Scenario 3 — Clash + Corporate Intranet VPN**:
+     - Use **Layered Coexistence**: Clash in **System Proxy Mode (`TUN: false`)** + **Proxy Guard (`10s`)** + Corporate VPN in `utun` + **Three-Way DNS Isolation** (`"system"` isolated strictly to corporate & LAN domains, never used for public `cn`).
+     - If `Antigravity` (`agy`) is installed: Automatically include **ProxyBridge** integration (`socks5h` with `sendDomain: true` -> Clash `mixed_port`) because AGY's background `language_server` subprocesses do not reliably follow macOS GUI system proxy when Clash TUN is off.
+2. **City / Geographic Corridor** (if not obvious):
+   - `east` (华东：上海/江浙皖 — HK/JP/TW submarine cable priority)
+   - `south` (华南：广深/珠三角/闽琼 — HK/TW/SG ultra-low latency priority)
+   - `north` (华北/东北：京津/鲁/东三省 — JP/KR/HK balanced priority)
+   - `inland` (华中/西南/西北：成渝/武/陕 — IEPL/IPLC dedicated relay strict priority over direct)
+3. **Corporate VPN Details** *(only if Scenario 3 is selected)*:
+   - Corporate VPN server hostname/IP (e.g., `vpn.company.com`, or inspect `.ovpn` / live `utun` routes if connected)
+   - Dedicated internal/corporate domain suffixes (e.g., `company.com, company.corp`)
+4. **High-Multiplier Node Policy**:
+   - Confirm whether automatic `url-test` groups should exclude high-multiplier nodes (`>= 4x`, default: **Yes**, keeping them available in manual & AI select groups).
+
+Wait for explicit user confirmation before modifying any system or client configuration.
+
+---
+
+### Phase 3: Full Snapshot Backup & Offline Pre-Flight Validation
+
+1. **Create Timestamped Backup + Rollback Script**:
+   - Back up all target config files (`verge.yaml`, `config.yaml`, `dns_config.yaml`, `profiles.yaml`, `Merge.yaml`, `Script.js`, and ProxyBridge `.plist` if touched) into a dedicated backup directory and generate an executable `rollback.sh`.
+2. **Generate Configuration from Templates**:
+   - Use [mihomo-script-template.js](./references/mihomo-script-template.js) and client guidelines in [scenarios-and-clients.md](./references/scenarios-and-clients.md).
+   - Apply **Anti-Spoofing Test URL**: Use `https://cp.cloudflare.com/generate_204` (HTTPS, immune to entry-relay fake `gstatic` 204 responses) with `unified-delay: true`, `tolerance: 50`, `lazy: false` on primary auto-select (`⚡ 自动优选` and `🇺🇸 美国自动优选`), and quality-first node sorting (`IEPL/IPLC/专线/CN2/9929/V6` before `中转/直连`).
+   - Route `🤖 AI 服务` (OpenAI, Claude/Anthropic, Google Gemini, Antigravity `cloudcode-pa.googleapis.com`, Cursor, Perplexity, Grok, Copilot, Apple Intelligence) to **`🇺🇸 美国自动优选`** by default to avoid Hong Kong AI geo-blocks, while routing Chinese AI (`deepseek.com`, `kimi.com`, `doubao.com`, `qwen.ai`, `bigmodel.cn`, etc.) and Steam CN download CDNs to **`🎯 全球直连`**.
+   - If AGY + Scenario 2B/3 applies, verify or generate ProxyBridge config per [proxybridge-guide.md](./references/proxybridge-guide.md).
+3. **Offline Mihomo Core Pre-Flight (`mihomo -t`)**:
+   - Simulate the merged output for every subscription and run `<mihomo_binary> -t -d <config_dir> -f <staged.yaml>`.
+   - Fix any schema, loop, or geodata errors until `test is successful` with **0 errors and 0 warnings**.
+
+---
+
+### Phase 4: Atomic Apply & Multi-Dimensional Auto-Acceptance
+
+1. **Atomic Reload**:
+   - In a single script: gracefully quit the Clash client -> write validated config files -> relaunch -> poll `127.0.0.1:<mixed_port>` up to 12 seconds -> automatically trigger `rollback.sh` and relaunch if unreachable.
+2. **Automated End-to-End Acceptance Matrix**:
+   - **Domestic Direct & CDN**: `curl -x http://127.0.0.1:<port> https://www.baidu.com` & `https://www.taobao.com` -> HTTP `200`.
+   - **Overseas Proxy**: `curl -x http://127.0.0.1:<port> https://cp.cloudflare.com/generate_204` & `https://api.github.com` -> HTTP `204` / `200`.
+   - **AI Anti-Geo-Block (`🇺🇸 美国自动优选`)**: Test TLS + HTTP response on `https://api.openai.com`, `https://api.anthropic.com`, and `https://generativelanguage.googleapis.com`.
+   - **Corporate VPN Coexistence** *(if Scenario 3)*:
+     - Verify OS system proxy bypass list (`scutil --proxy` on macOS) contains all corporate domains.
+     - If Corporate VPN is currently connected, run `route -n get 223.5.5.5` and `route -n get <proxy_server_ip>` to confirm external traffic stays on the physical NIC (`Split-Tunnel`) or warn & apply `interface-name` / `pull-filter ignore "redirect-gateway"` if `Full-Tunnel` is detected.
+   - **AGY / ProxyBridge Check** *(if applicable)*: Confirm ProxyBridge target port matches Clash `mixed_port` (`sendDomain: true`) and LAN/Corporate hosts bypass cleanly with `protocol: BOTH`.
+
+---
+
+### Phase 5: Structured Summary & User Guide
+
+Deliver a clear, concise summary covering:
+1. **Before vs. After Diagnostics & Real Measured Latencies** (Domestic, Regional Optimal, US AI Optimal, Corporate Intranet).
+2. **Modified Files & One-Command Rollback Path**.
+3. **Practical Daily Usage Guide**:
+   - Connection order freedom (thanks to Proxy Guard `10s` + OS native domain bypass).
+   - **`url-test` Pinning Gotcha**: Warn the user that manually clicking a specific node inside an automatic `url-test` group (`⚡ 自动优选` / `🇺🇸 美国自动优选`) sets Mihomo's `fixed` lock and pauses auto-switching until unpinned in the Proxies tab, and explain the difference between UI single-node delay refresh vs. group `interval` re-election + `tolerance: 50ms` hysteresis.
