@@ -1,5 +1,5 @@
-// Parameterized Global Script.js Template for Clash Verge Rev / Mihomo Party
-// Customize USER_OPTIONS below per Phase 1 detection & Phase 2 user confirmation.
+// Parameterized Global Script.js Template (Minimalist 5-Card UI + Hidden Auto-Engine)
+// Supports both Single-Subscription profiles and Multi-Subscription (proxy-providers) failover profiles!
 
 const USER_OPTIONS = {
   // Geographic corridor: "east" (华东沪苏浙) | "south" (华南广深闽) | "north" (华北东北) | "inland" (西南华中西北)
@@ -16,7 +16,6 @@ const USER_OPTIONS = {
   extraLocalProxies: [], // e.g. [{ name: "🏠 第二出海通道", type: "socks5", server: "127.0.0.1", port: 12450, udp: true }]
 };
 
-// HTTPS Cloudflare 204 prevents entry-relay spoofing of gstatic 204
 const LATENCY_TEST_URL = "https://cp.cloudflare.com/generate_204";
 
 const URL_TEST_LAZY = {
@@ -26,11 +25,21 @@ const URL_TEST_LAZY = {
   timeout: 4000,
   tolerance: 50,
   lazy: true,
+  hidden: true,
 };
 
 const URL_TEST_EAGER = {
   ...URL_TEST_LAZY,
   lazy: false,
+};
+
+const FALLBACK_HIDDEN = {
+  type: "fallback",
+  url: LATENCY_TEST_URL,
+  interval: 180,
+  timeout: 4000,
+  lazy: false,
+  hidden: true,
 };
 
 const INFO_NODE_REGEX =
@@ -44,7 +53,6 @@ const REGION_PATTERNS = {
   JP: /日本|🇯🇵|Japan|\bJP\b/i,
   TW: /台湾|🇹🇼|Taiwan|\bTW\b/i,
   SG: /新加坡|🇸🇬|狮城|Singapore|\bSG\b/i,
-  KR: /韩国|🇰🇷|首尔|Korea|\bKR\b/i,
 };
 
 const CORRIDOR_PATTERNS = {
@@ -165,7 +173,6 @@ function buildDnsConfig() {
         "+.github.com",
       ],
     },
-    // Strict Three-Way DNS Isolation: "system" ONLY for corporate & LAN domains
     "nameserver-policy": {
       ...companyDnsPolicy,
       "geosite:private": ["system"],
@@ -182,174 +189,149 @@ function buildDnsConfig() {
 
 function buildRules() {
   const companyRules = [
-    ...USER_OPTIONS.companyVpnGatewayHosts.map((h) => `DOMAIN,${h},🎯 全球直连`),
+    ...USER_OPTIONS.companyVpnGatewayHosts.map((h) => `DOMAIN,${h},DIRECT`),
     ...USER_OPTIONS.companyVpnGatewayCidrs.map(
-      (c) => `IP-CIDR,${c},🎯 全球直连,no-resolve`
+      (c) => `IP-CIDR,${c},DIRECT,no-resolve`
     ),
-    ...USER_OPTIONS.companyDomains.map((d) => `DOMAIN-SUFFIX,${d},🎯 全球直连`),
+    ...USER_OPTIONS.companyDomains.map((d) => `DOMAIN-SUFFIX,${d},DIRECT`),
   ];
 
   return [
     ...companyRules,
-    "GEOSITE,private,🎯 全球直连",
-    "GEOIP,private,🎯 全球直连,no-resolve",
-    "DOMAIN-SUFFIX,local,🎯 全球直连",
-    "DOMAIN-SUFFIX,lan,🎯 全球直连",
-    "DOMAIN,localhost.ptlogin2.qq.com,🎯 全球直连",
-    "DOMAIN,localhost.sec.qq.com,🎯 全球直连",
-    "DOMAIN,localhost.work.weixin.qq.com,🎯 全球直连",
-    "DOMAIN,captive.apple.com,🎯 全球直连",
-    "DOMAIN-SUFFIX,push.apple.com,🎯 全球直连",
+    "GEOSITE,private,DIRECT",
+    "GEOIP,private,DIRECT,no-resolve",
+    "DOMAIN-SUFFIX,local,DIRECT",
+    "DOMAIN-SUFFIX,lan,DIRECT",
+    "DOMAIN,localhost.ptlogin2.qq.com,DIRECT",
+    "DOMAIN,localhost.sec.qq.com,DIRECT",
+    "DOMAIN,localhost.work.weixin.qq.com,DIRECT",
+    "DOMAIN,captive.apple.com,DIRECT",
+    "DOMAIN-SUFFIX,push.apple.com,DIRECT",
 
-    "IP-CIDR,223.5.5.5/32,🎯 全球直连,no-resolve",
-    "IP-CIDR,223.6.6.6/32,🎯 全球直连,no-resolve",
-    "IP-CIDR,119.29.29.29/32,🎯 全球直连,no-resolve",
-    "IP-CIDR,1.12.12.12/32,🎯 全球直连,no-resolve",
-    "IP-CIDR,120.53.53.53/32,🎯 全球直连,no-resolve",
-    "IP-CIDR,1.1.1.1/32,🚀 节点选择,no-resolve",
-    "IP-CIDR,1.0.0.1/32,🚀 节点选择,no-resolve",
-    "IP-CIDR,8.8.8.8/32,🌐 Google 服务,no-resolve",
-    "IP-CIDR,8.8.4.4/32,🌐 Google 服务,no-resolve",
+    "IP-CIDR,223.5.5.5/32,DIRECT,no-resolve",
+    "IP-CIDR,223.6.6.6/32,DIRECT,no-resolve",
+    "IP-CIDR,119.29.29.29/32,DIRECT,no-resolve",
+    "IP-CIDR,1.12.12.12/32,DIRECT,no-resolve",
+    "IP-CIDR,120.53.53.53/32,DIRECT,no-resolve",
+    "IP-CIDR,1.1.1.1/32,🚀 日常出海,no-resolve",
+    "IP-CIDR,1.0.0.1/32,🚀 日常出海,no-resolve",
+    "IP-CIDR,8.8.8.8/32,🚀 日常出海,no-resolve",
+    "IP-CIDR,8.8.4.4/32,🚀 日常出海,no-resolve",
 
-    // Chinese AI & Domestic CDN Whitelist
-    "DOMAIN-SUFFIX,deepseek.com,🎯 全球直连",
-    "DOMAIN-SUFFIX,moonshot.cn,🎯 全球直连",
-    "DOMAIN-SUFFIX,kimi.com,🎯 全球直连",
-    "DOMAIN-SUFFIX,doubao.com,🎯 全球直连",
-    "DOMAIN-SUFFIX,coze.cn,🎯 全球直连",
-    "DOMAIN-SUFFIX,qwen.ai,🎯 全球直连",
-    "DOMAIN-SUFFIX,tongyi.aliyun.com,🎯 全球直连",
-    "DOMAIN-SUFFIX,bigmodel.cn,🎯 全球直连",
-    "DOMAIN-SUFFIX,zhipuai.cn,🎯 全球直连",
-    "DOMAIN-SUFFIX,minimax.chat,🎯 全球直连",
-    "DOMAIN-SUFFIX,minimaxi.com,🎯 全球直连",
-    "DOMAIN-SUFFIX,siliconflow.cn,🎯 全球直连",
-    "DOMAIN-SUFFIX,volces.com,🎯 全球直连",
-    "DOMAIN,cn.bing.com,🎯 全球直连",
-    "DOMAIN-SUFFIX,bilivideo.com,🎯 全球直连",
-    "DOMAIN-SUFFIX,bilivideo.cn,🎯 全球直连",
-    "DOMAIN-SUFFIX,steamcontent.com,🎯 全球直连",
-    "DOMAIN-SUFFIX,steamserver.net,🎯 全球直连",
-    "DOMAIN-SUFFIX,dl.steam.clngaa.com,🎯 全球直连",
-    "DOMAIN-SUFFIX,st.dl.bscstorage.net,🎯 全球直连",
-    "DOMAIN-SUFFIX,st.dl.eccdnx.com,🎯 全球直连",
-    "DOMAIN-SUFFIX,st.dl.pinyuncloud.com,🎯 全球直连",
-    "DOMAIN,safebrowsing.googleapis.com,🎯 全球直连",
-    "DOMAIN,safebrowsing.urlsec.qq.com,🎯 全球直连",
-    "DOMAIN,testingcf.jsdelivr.net,🎯 全球直连",
+    "DOMAIN-SUFFIX,deepseek.com,DIRECT",
+    "DOMAIN-SUFFIX,moonshot.cn,DIRECT",
+    "DOMAIN-SUFFIX,kimi.com,DIRECT",
+    "DOMAIN-SUFFIX,doubao.com,DIRECT",
+    "DOMAIN-SUFFIX,coze.cn,DIRECT",
+    "DOMAIN-SUFFIX,qwen.ai,DIRECT",
+    "DOMAIN-SUFFIX,tongyi.aliyun.com,DIRECT",
+    "DOMAIN-SUFFIX,bigmodel.cn,DIRECT",
+    "DOMAIN-SUFFIX,zhipuai.cn,DIRECT",
+    "DOMAIN-SUFFIX,minimax.chat,DIRECT",
+    "DOMAIN-SUFFIX,minimaxi.com,DIRECT",
+    "DOMAIN-SUFFIX,siliconflow.cn,DIRECT",
+    "DOMAIN-SUFFIX,volces.com,DIRECT",
+    "DOMAIN,cn.bing.com,DIRECT",
+    "DOMAIN-SUFFIX,bilivideo.com,DIRECT",
+    "DOMAIN-SUFFIX,bilivideo.cn,DIRECT",
+    "DOMAIN-SUFFIX,steamcontent.com,DIRECT",
+    "DOMAIN-SUFFIX,steamserver.net,DIRECT",
+    "DOMAIN-SUFFIX,dl.steam.clngaa.com,DIRECT",
+    "DOMAIN-SUFFIX,st.dl.bscstorage.net,DIRECT",
+    "DOMAIN-SUFFIX,st.dl.eccdnx.com,DIRECT",
+    "DOMAIN-SUFFIX,st.dl.pinyuncloud.com,DIRECT",
+    "DOMAIN,safebrowsing.googleapis.com,DIRECT",
+    "DOMAIN,safebrowsing.urlsec.qq.com,DIRECT",
+    "DOMAIN,testingcf.jsdelivr.net,DIRECT",
 
     "GEOSITE,category-ads-all,🛑 广告拦截",
 
-    // AI Services (Default -> 🇺🇸 美国自动优选 to bypass HK geo-blocks)
-    "GEOSITE,openai,🤖 AI 服务",
-    "GEOSITE,anthropic,🤖 AI 服务",
-    "GEOSITE,google-gemini,🤖 AI 服务",
-    "GEOSITE,category-ai-!cn,🤖 AI 服务",
-    "DOMAIN-SUFFIX,chatgpt.com,🤖 AI 服务",
-    "DOMAIN-SUFFIX,oaistatic.com,🤖 AI 服务",
-    "DOMAIN-SUFFIX,oaiusercontent.com,🤖 AI 服务",
-    "DOMAIN-SUFFIX,sora.com,🤖 AI 服务",
-    "DOMAIN-SUFFIX,claude.ai,🤖 AI 服务",
-    "DOMAIN-SUFFIX,claude.com,🤖 AI 服务",
-    "DOMAIN-SUFFIX,claudeusercontent.com,🤖 AI 服务",
-    "DOMAIN-SUFFIX,anthropic.com,🤖 AI 服务",
-    "DOMAIN-SUFFIX,gemini.google.com,🤖 AI 服务",
-    "DOMAIN-SUFFIX,aistudio.google.com,🤖 AI 服务",
-    "DOMAIN-SUFFIX,generativelanguage.googleapis.com,🤖 AI 服务",
-    "DOMAIN-SUFFIX,alkalimakersuite-pa.clients6.google.com,🤖 AI 服务",
-    "DOMAIN-SUFFIX,deepmind.com,🤖 AI 服务",
-    "DOMAIN-SUFFIX,deepmind.google,🤖 AI 服务",
-    "DOMAIN-SUFFIX,notebooklm.google.com,🤖 AI 服务",
-    "DOMAIN-SUFFIX,notebooklm.google,🤖 AI 服务",
-    "DOMAIN-SUFFIX,labs.google,🤖 AI 服务",
-    "DOMAIN-SUFFIX,antigravity.google,🤖 AI 服务",
-    "DOMAIN-SUFFIX,cloudcode-pa.googleapis.com,🤖 AI 服务",
-    "DOMAIN-SUFFIX,daily-cloudcode-pa.sandbox.googleapis.com,🤖 AI 服务",
-    "DOMAIN-SUFFIX,cursor.sh,🤖 AI 服务",
-    "DOMAIN-SUFFIX,cursor.com,🤖 AI 服务",
-    "DOMAIN-SUFFIX,cursor-cdn.com,🤖 AI 服务",
-    "DOMAIN-SUFFIX,windsurf.com,🤖 AI 服务",
-    "DOMAIN-SUFFIX,codeium.com,🤖 AI 服务",
-    "DOMAIN-SUFFIX,perplexity.ai,🤖 AI 服务",
-    "DOMAIN-SUFFIX,x.ai,🤖 AI 服务",
-    "DOMAIN-SUFFIX,grok.com,🤖 AI 服务",
-    "DOMAIN-SUFFIX,githubcopilot.com,🤖 AI 服务",
-    "DOMAIN-SUFFIX,copilot.microsoft.com,🤖 AI 服务",
-    "DOMAIN-SUFFIX,poe.com,🤖 AI 服务",
-    "DOMAIN-SUFFIX,mistral.ai,🤖 AI 服务",
-    "DOMAIN-SUFFIX,groq.com,🤖 AI 服务",
-    "DOMAIN-SUFFIX,huggingface.co,🤖 AI 服务",
-    "DOMAIN-SUFFIX,hf.co,🤖 AI 服务",
-    "DOMAIN-SUFFIX,openrouter.ai,🤖 AI 服务",
-    "DOMAIN-SUFFIX,apple-relay.apple.com,🤖 AI 服务",
-    "DOMAIN-SUFFIX,apple-relay.cloudflare.com,🤖 AI 服务",
-    "DOMAIN-SUFFIX,apple-relay.fastly-edge.com,🤖 AI 服务",
-    "DOMAIN-SUFFIX,cp4.cloudflare.com,🤖 AI 服务",
-    "DOMAIN-SUFFIX,gspe1-ssl.ls.apple.com,🤖 AI 服务",
+    // Overseas AI -> 🤖 AI 专线 (US auto-failover / optimal, avoids HK geo-blocks)
+    "GEOSITE,openai,🤖 AI 专线",
+    "GEOSITE,anthropic,🤖 AI 专线",
+    "GEOSITE,google-gemini,🤖 AI 专线",
+    "GEOSITE,category-ai-!cn,🤖 AI 专线",
+    "DOMAIN-SUFFIX,chatgpt.com,🤖 AI 专线",
+    "DOMAIN-SUFFIX,oaistatic.com,🤖 AI 专线",
+    "DOMAIN-SUFFIX,oaiusercontent.com,🤖 AI 专线",
+    "DOMAIN-SUFFIX,sora.com,🤖 AI 专线",
+    "DOMAIN-SUFFIX,claude.ai,🤖 AI 专线",
+    "DOMAIN-SUFFIX,claude.com,🤖 AI 专线",
+    "DOMAIN-SUFFIX,claudeusercontent.com,🤖 AI 专线",
+    "DOMAIN-SUFFIX,anthropic.com,🤖 AI 专线",
+    "DOMAIN-SUFFIX,gemini.google.com,🤖 AI 专线",
+    "DOMAIN-SUFFIX,aistudio.google.com,🤖 AI 专线",
+    "DOMAIN-SUFFIX,generativelanguage.googleapis.com,🤖 AI 专线",
+    "DOMAIN-SUFFIX,alkalimakersuite-pa.clients6.google.com,🤖 AI 专线",
+    "DOMAIN-SUFFIX,deepmind.com,🤖 AI 专线",
+    "DOMAIN-SUFFIX,deepmind.google,🤖 AI 专线",
+    "DOMAIN-SUFFIX,notebooklm.google.com,🤖 AI 专线",
+    "DOMAIN-SUFFIX,notebooklm.google,🤖 AI 专线",
+    "DOMAIN-SUFFIX,labs.google,🤖 AI 专线",
+    "DOMAIN-SUFFIX,antigravity.google,🤖 AI 专线",
+    "DOMAIN-SUFFIX,cloudcode-pa.googleapis.com,🤖 AI 专线",
+    "DOMAIN-SUFFIX,daily-cloudcode-pa.sandbox.googleapis.com,🤖 AI 专线",
+    "DOMAIN-SUFFIX,cursor.sh,🤖 AI 专线",
+    "DOMAIN-SUFFIX,cursor.com,🤖 AI 专线",
+    "DOMAIN-SUFFIX,cursor-cdn.com,🤖 AI 专线",
+    "DOMAIN-SUFFIX,windsurf.com,🤖 AI 专线",
+    "DOMAIN-SUFFIX,codeium.com,🤖 AI 专线",
+    "DOMAIN-SUFFIX,perplexity.ai,🤖 AI 专线",
+    "DOMAIN-SUFFIX,x.ai,🤖 AI 专线",
+    "DOMAIN-SUFFIX,grok.com,🤖 AI 专线",
+    "DOMAIN-SUFFIX,githubcopilot.com,🤖 AI 专线",
+    "DOMAIN-SUFFIX,copilot.microsoft.com,🤖 AI 专线",
+    "DOMAIN-SUFFIX,poe.com,🤖 AI 专线",
+    "DOMAIN-SUFFIX,mistral.ai,🤖 AI 专线",
+    "DOMAIN-SUFFIX,groq.com,🤖 AI 专线",
+    "DOMAIN-SUFFIX,huggingface.co,🤖 AI 专线",
+    "DOMAIN-SUFFIX,hf.co,🤖 AI 专线",
+    "DOMAIN-SUFFIX,openrouter.ai,🤖 AI 专线",
+    "DOMAIN-SUFFIX,apple-relay.apple.com,🤖 AI 专线",
+    "DOMAIN-SUFFIX,apple-relay.cloudflare.com,🤖 AI 专线",
+    "DOMAIN-SUFFIX,apple-relay.fastly-edge.com,🤖 AI 专线",
+    "DOMAIN-SUFFIX,cp4.cloudflare.com,🤖 AI 专线",
+    "DOMAIN-SUFFIX,gspe1-ssl.ls.apple.com,🤖 AI 专线",
 
-    // GitHub & Dev
-    "GEOSITE,github,💻 GitHub / 开发",
-    "DOMAIN-SUFFIX,ghcr.io,💻 GitHub / 开发",
-    "DOMAIN-SUFFIX,githubusercontent.com,💻 GitHub / 开发",
-    "DOMAIN-SUFFIX,githubassets.com,💻 GitHub / 开发",
-    "DOMAIN-SUFFIX,npmjs.org,💻 GitHub / 开发",
-    "DOMAIN-SUFFIX,npmjs.com,💻 GitHub / 开发",
-    "DOMAIN-SUFFIX,pypi.org,💻 GitHub / 开发",
-    "DOMAIN-SUFFIX,pythonhosted.org,💻 GitHub / 开发",
-    "DOMAIN-SUFFIX,docker.io,💻 GitHub / 开发",
-    "DOMAIN-SUFFIX,docker.com,💻 GitHub / 开发",
-    "DOMAIN-SUFFIX,brew.sh,💻 GitHub / 开发",
-    "DOMAIN-SUFFIX,golang.org,💻 GitHub / 开发",
-    "DOMAIN-SUFFIX,pkg.go.dev,💻 GitHub / 开发",
-    "DOMAIN-SUFFIX,crates.io,💻 GitHub / 开发",
-    "DOMAIN-SUFFIX,stackoverflow.com,💻 GitHub / 开发",
+    // Video Streaming -> 📺 视频流媒体
+    "GEOSITE,youtube,📺 视频流媒体",
+    "GEOSITE,netflix,📺 视频流媒体",
+    "GEOIP,netflix,📺 视频流媒体,no-resolve",
+    "GEOSITE,disney,📺 视频流媒体",
+    "GEOSITE,spotify,📺 视频流媒体",
+    "GEOSITE,tiktok,📺 视频流媒体",
 
-    "GEOSITE,telegram,📲 Telegram",
-    "GEOIP,telegram,📲 Telegram,no-resolve",
+    // General Overseas -> 🚀 日常出海
+    "GEOSITE,github,🚀 日常出海",
+    "GEOSITE,telegram,🚀 日常出海",
+    "GEOIP,telegram,🚀 日常出海,no-resolve",
+    "GEOSITE,twitter,🚀 日常出海",
+    "GEOSITE,x,🚀 日常出海",
+    "GEOIP,twitter,🚀 日常出海,no-resolve",
+    "GEOIP,facebook,🚀 日常出海,no-resolve",
+    "GEOSITE,google,🚀 日常出海",
+    "GEOIP,google,🚀 日常出海,no-resolve",
 
-    "GEOSITE,youtube,📺 国际流媒体",
-    "GEOSITE,netflix,📺 国际流媒体",
-    "GEOIP,netflix,📺 国际流媒体,no-resolve",
-    "GEOSITE,disney,📺 国际流媒体",
-    "GEOSITE,spotify,📺 国际流媒体",
-    "GEOSITE,tiktok,📺 国际流媒体",
+    "GEOSITE,apple-cn,DIRECT",
+    "GEOSITE,icloud,DIRECT",
+    "GEOSITE,apple,DIRECT",
+    "GEOSITE,microsoft@cn,DIRECT",
+    "GEOSITE,microsoft,DIRECT",
+    "GEOSITE,steam@cn,DIRECT",
+    "GEOSITE,category-games@cn,DIRECT",
+    "GEOSITE,steam,🚀 日常出海",
 
-    "GEOSITE,twitter,📱 社交媒体",
-    "GEOSITE,x,📱 社交媒体",
-    "GEOIP,twitter,📱 社交媒体,no-resolve",
-    "DOMAIN-SUFFIX,reddit.com,📱 社交媒体",
-    "DOMAIN-SUFFIX,discord.com,📱 社交媒体",
-    "DOMAIN-SUFFIX,discord.gg,📱 社交媒体",
-    "DOMAIN-SUFFIX,instagram.com,📱 社交媒体",
-    "DOMAIN-SUFFIX,facebook.com,📱 社交媒体",
-    "GEOIP,facebook,📱 社交媒体,no-resolve",
-
-    "GEOSITE,google,🌐 Google 服务",
-    "GEOIP,google,🌐 Google 服务,no-resolve",
-
-    "GEOSITE,apple-cn,🎯 全球直连",
-    "GEOSITE,icloud,🍎 Apple 服务",
-    "GEOSITE,apple,🍎 Apple 服务",
-    "GEOSITE,microsoft@cn,🎯 全球直连",
-    "GEOSITE,microsoft,🪟 Microsoft 服务",
-    "GEOSITE,steam@cn,🎯 全球直连",
-    "GEOSITE,category-games@cn,🎯 全球直连",
-    "GEOSITE,steam,🎮 游戏平台",
-
-    "GEOSITE,cn,🎯 全球直连",
-    "GEOSITE,tld-cn,🎯 全球直连",
-    "DOMAIN-SUFFIX,cn,🎯 全球直连",
-    "GEOSITE,gfw,🚀 节点选择",
-    "GEOSITE,geolocation-!cn,🚀 节点选择",
-    "GEOIP,cn,🎯 全球直连",
-    "MATCH,🐟 漏网之鱼",
+    "GEOSITE,cn,DIRECT",
+    "GEOSITE,tld-cn,DIRECT",
+    "DOMAIN-SUFFIX,cn,DIRECT",
+    "GEOSITE,gfw,🚀 日常出海",
+    "GEOSITE,geolocation-!cn,🚀 日常出海",
+    "GEOIP,cn,DIRECT",
+    "MATCH,🚀 日常出海",
   ];
 }
 
 function buildMultiProviderGroups(providerNames) {
-  const getLabel = (p, idx) =>
-    idx === 0 ? `🥇 ${p}` : `🛡️ ${p}`;
-
   const RE2_AUTO_EXCLUDE = USER_OPTIONS.excludeHighMultiplierInAuto
     ? "(?i)([4-9]|[1-9]\\d+)\\s*[xX倍]|测试|\\btest\\b"
     : "(?i)测试|\\btest\\b";
@@ -362,39 +344,42 @@ function buildMultiProviderGroups(providerNames) {
   const RE2_CORRIDOR = corridorMap[USER_OPTIONS.corridor] || corridorMap.east;
   const RE2_US = "(?i)美国|🇺🇸|美区|United States|\\bUS\\b";
   const RE2_AI_NON_HK = "(?i)日本|台湾|新加坡|🇯🇵|🇹🇼|🇸🇬|\\b(JP|TW|SG)\\b";
+  const RE2_HK = "(?i)香港|🇭🇰|Hong Kong|\\bHK\\b";
+  const RE2_JP = "(?i)日本|🇯🇵|Japan|\\bJP\\b";
+  const RE2_TW = "(?i)台湾|🇹🇼|Taiwan|\\bTW\\b";
+  const RE2_SG = "(?i)新加坡|🇸🇬|狮城|Singapore|\\bSG\\b";
 
-  const asiaPerProvider = [];
-  const usPerProvider = [];
-  const aiBackupPerProvider = [];
-  const subProviderGroups = [];
+  const asiaChain = [];
+  const usChain = [];
+  const aiBakChain = [];
+  const hiddenInternalGroups = [];
 
   providerNames.forEach((prov, idx) => {
     const isPrimary = idx === 0;
-    const tag = getLabel(prov, idx);
-    const asiaName = `${tag} 亚太优选`;
-    const usName = `${tag} 美国优选`;
-    const aiBakName = `${tag} 日新台备选`;
-    asiaPerProvider.push(asiaName);
-    usPerProvider.push(usName);
-    aiBackupPerProvider.push(aiBakName);
+    const asiaId = `_内部_${prov}_亚太`;
+    const usId = `_内部_${prov}_美国`;
+    const bakId = `_内部_${prov}_日新台`;
+    asiaChain.push(asiaId);
+    usChain.push(usId);
+    aiBakChain.push(bakId);
 
-    subProviderGroups.push(
+    hiddenInternalGroups.push(
       {
-        name: asiaName,
+        name: asiaId,
         ...(isPrimary ? URL_TEST_EAGER : URL_TEST_LAZY),
         use: [prov],
         filter: RE2_CORRIDOR,
         "exclude-filter": RE2_AUTO_EXCLUDE,
       },
       {
-        name: usName,
+        name: usId,
         ...(isPrimary ? URL_TEST_EAGER : URL_TEST_LAZY),
         use: [prov],
         filter: RE2_US,
         "exclude-filter": RE2_AUTO_EXCLUDE,
       },
       {
-        name: aiBakName,
+        name: bakId,
         ...URL_TEST_LAZY,
         use: [prov],
         filter: RE2_AI_NON_HK,
@@ -403,128 +388,92 @@ function buildMultiProviderGroups(providerNames) {
     );
   });
 
-  const FALLBACK_COMMON = {
-    type: "fallback",
-    url: LATENCY_TEST_URL,
-    interval: 180,
-    timeout: 4000,
-    lazy: false,
-  };
+  const regionShortcuts = [
+    "🇭🇰 香港自动",
+    "🇯🇵 日本自动",
+    "🇹🇼 台湾自动",
+    "🇸🇬 新加坡自动",
+    "🇺🇸 美国自动",
+  ];
 
   return [
+    // Only 5 clean visible groups in UI!
     {
-      name: "🚀 节点选择",
+      name: "🚀 日常出海",
       type: "select",
       proxies: [
-        "🛡️ 亚太主备容灾 (保流量)",
-        "⚡ 亚太极速混选 (无差别)",
-        "🛡️ 美国主备容灾 (保流量)",
-        "⚡ 美国极速混选 (无差别)",
-        ...asiaPerProvider,
-        ...usPerProvider,
+        "🛡️ 自动容灾 (主力优先·省流量)",
+        "⚡ 极速混选 (多机场谁快用谁)",
+        ...regionShortcuts,
+        "📋 手动选节点",
         "DIRECT",
       ],
-      use: providerNames,
     },
     {
-      name: "🤖 AI 服务",
+      name: "🤖 AI 专线",
       type: "select",
       proxies: [
-        "🛡️ 美国主备容灾 (保流量)",
-        "⚡ 美国极速混选 (无差别)",
-        ...usPerProvider,
-        "🚀 节点选择",
+        "🛡️ 美国容灾 (主力优先·省流量)",
+        "⚡ 美国极速 (多机场美区谁快用谁)",
+        "🇯🇵 日本自动",
+        "🇸🇬 新加坡自动",
       ],
       use: providerNames,
       filter: RE2_US,
     },
     {
-      name: "🛡️ 亚太主备容灾 (保流量)",
-      ...FALLBACK_COMMON,
-      proxies: asiaPerProvider,
+      name: "📺 视频流媒体",
+      type: "select",
+      proxies: ["🚀 日常出海", ...regionShortcuts, "📋 手动选节点"],
     },
     {
-      name: "🛡️ 美国主备容灾 (保流量)",
-      ...FALLBACK_COMMON,
-      proxies: [...usPerProvider, ...aiBackupPerProvider],
-    },
-    {
-      name: "⚡ 亚太极速混选 (无差别)",
-      ...URL_TEST_LAZY,
+      name: "📋 手动选节点",
+      type: "select",
       use: providerNames,
-      filter: RE2_CORRIDOR,
-      "exclude-filter": RE2_AUTO_EXCLUDE,
-    },
-    {
-      name: "⚡ 美国极速混选 (无差别)",
-      ...URL_TEST_LAZY,
-      use: providerNames,
-      filter: RE2_US,
-      "exclude-filter": RE2_AUTO_EXCLUDE,
-    },
-    {
-      name: "🌐 Google 服务",
-      type: "select",
-      proxies: ["🚀 节点选择", "🛡️ 亚太主备容灾 (保流量)", "⚡ 亚太极速混选 (无差别)", "🛡️ 美国主备容灾 (保流量)"],
-    },
-    {
-      name: "💻 GitHub / 开发",
-      type: "select",
-      proxies: ["🚀 节点选择", "🛡️ 亚太主备容灾 (保流量)", "⚡ 亚太极速混选 (无差别)", "DIRECT"],
-    },
-    {
-      name: "📺 国际流媒体",
-      type: "select",
-      proxies: ["🚀 节点选择", "🛡️ 亚太主备容灾 (保流量)", "⚡ 亚太极速混选 (无差别)", "🛡️ 美国主备容灾 (保流量)"],
-    },
-    {
-      name: "📲 Telegram",
-      type: "select",
-      proxies: ["🚀 节点选择", "🛡️ 亚太主备容灾 (保流量)", "⚡ 亚太极速混选 (无差别)"],
-    },
-    {
-      name: "📱 社交媒体",
-      type: "select",
-      proxies: ["🚀 节点选择", "🛡️ 亚太主备容灾 (保流量)", "⚡ 亚太极速混选 (无差别)", "🛡️ 美国主备容灾 (保流量)"],
-    },
-    {
-      name: "🎮 游戏平台",
-      type: "select",
-      proxies: ["🚀 节点选择", "DIRECT", "🛡️ 亚太主备容灾 (保流量)", "⚡ 亚太极速混选 (无差别)"],
-    },
-    {
-      name: "🍎 Apple 服务",
-      type: "select",
-      proxies: ["DIRECT", "🚀 节点选择", "🛡️ 美国主备容灾 (保流量)", "🛡️ 亚太主备容灾 (保流量)"],
-    },
-    {
-      name: "🪟 Microsoft 服务",
-      type: "select",
-      proxies: ["DIRECT", "🚀 节点选择", "🛡️ 美国主备容灾 (保流量)", "🛡️ 亚太主备容灾 (保流量)"],
-    },
-    ...subProviderGroups,
-    {
-      name: "🎯 全球直连",
-      type: "select",
-      proxies: ["DIRECT", "🚀 节点选择"],
     },
     {
       name: "🛑 广告拦截",
       type: "select",
       proxies: ["REJECT", "DIRECT"],
     },
+
+    // Hidden internal auto-engine groups (hidden: true)
     {
-      name: "🐟 漏网之鱼",
-      type: "select",
-      proxies: ["🚀 节点选择", "🛡️ 亚太主备容灾 (保流量)", "⚡ 亚太极速混选 (无差别)", "DIRECT"],
+      name: "🛡️ 自动容灾 (主力优先·省流量)",
+      ...FALLBACK_HIDDEN,
+      proxies: asiaChain,
     },
+    {
+      name: "⚡ 极速混选 (多机场谁快用谁)",
+      ...URL_TEST_LAZY,
+      use: providerNames,
+      filter: RE2_CORRIDOR,
+      "exclude-filter": RE2_AUTO_EXCLUDE,
+    },
+    {
+      name: "🛡️ 美国容灾 (主力优先·省流量)",
+      ...FALLBACK_HIDDEN,
+      proxies: [...usChain, ...aiBakChain],
+    },
+    {
+      name: "⚡ 美国极速 (多机场美区谁快用谁)",
+      ...URL_TEST_LAZY,
+      use: providerNames,
+      filter: RE2_US,
+      "exclude-filter": RE2_AUTO_EXCLUDE,
+    },
+    { name: "🇭🇰 香港自动", ...URL_TEST_LAZY, use: providerNames, filter: RE2_HK, "exclude-filter": RE2_AUTO_EXCLUDE },
+    { name: "🇯🇵 日本自动", ...URL_TEST_LAZY, use: providerNames, filter: RE2_JP, "exclude-filter": RE2_AUTO_EXCLUDE },
+    { name: "🇹🇼 台湾自动", ...URL_TEST_LAZY, use: providerNames, filter: RE2_TW, "exclude-filter": RE2_AUTO_EXCLUDE },
+    { name: "🇸🇬 新加坡自动", ...URL_TEST_LAZY, use: providerNames, filter: RE2_SG, "exclude-filter": RE2_AUTO_EXCLUDE },
+    { name: "🇺🇸 美国自动", ...URL_TEST_LAZY, use: providerNames, filter: RE2_US, "exclude-filter": RE2_AUTO_EXCLUDE },
+    ...hiddenInternalGroups,
   ];
 }
 
 function main(config, profileName) {
   if (!config) return config;
 
-  // Multi-subscription proxy-providers aggregation mode
   const providerObj = config["proxy-providers"];
   if (
     providerObj &&
@@ -539,7 +488,6 @@ function main(config, profileName) {
   }
 
   if (!Array.isArray(config.proxies)) return config;
-
   if (USER_OPTIONS.extraLocalProxies.length > 0) {
     config.proxies.push(...USER_OPTIONS.extraLocalProxies);
   }
@@ -582,145 +530,68 @@ function main(config, profileName) {
             : allRealNames
         );
 
-  const regionAutoGroups = [];
-  const regionGroupNames = [];
-  const addRegionGroup = (name, nodes, eager) => {
+  const regionGroups = [];
+  const regionNames = [];
+  const addRegionGroup = (name, nodes, eager, visible) => {
     if (nodes.length > 0) {
-      regionAutoGroups.push({
+      regionGroups.push({
         name,
         ...(eager ? URL_TEST_EAGER : URL_TEST_LAZY),
+        hidden: !visible,
         proxies: nodes,
       });
-      regionGroupNames.push(name);
+      regionNames.push(name);
     }
   };
 
-  addRegionGroup("🇺🇸 美国自动优选", usAuto, true);
-  addRegionGroup("🇭🇰 香港自动优选", hkAuto, false);
-  addRegionGroup("🇯🇵 日本自动优选", jpAuto, false);
-  addRegionGroup("🇹🇼 台湾自动优选", twAuto, false);
-  addRegionGroup("🇸🇬 新加坡自动优选", sgAuto, false);
+  addRegionGroup("🇺🇸 美国自动优选", usAuto, true, true);
+  addRegionGroup("🇭🇰 香港自动", hkAuto, false, false);
+  addRegionGroup("🇯🇵 日本自动", jpAuto, false, false);
+  addRegionGroup("🇹🇼 台湾自动", twAuto, false, false);
+  addRegionGroup("🇸🇬 新加坡自动", sgAuto, false, false);
 
-  const hasGroup = (n) => regionGroupNames.includes(n);
+  const hasGroup = (n) => regionNames.includes(n);
   const extraNames = USER_OPTIONS.extraLocalProxies.map((p) => p.name);
-  const nonHkAiNodes = allRealNames.filter((n) => !REGION_PATTERNS.HK.test(n));
 
   config.ipv6 = USER_OPTIONS.enableIPv6;
   config.dns = buildDnsConfig();
   config["proxy-groups"] = [
     {
-      name: "🚀 节点选择",
+      name: "🚀 日常出海",
       type: "select",
       proxies: unique([
         "⚡ 自动优选",
-        ...regionGroupNames,
+        ...regionNames,
         ...extraNames,
+        "📋 手动选节点",
         "DIRECT",
-        ...allRealNames,
       ]),
     },
-    ...(hasGroup("🇺🇸 美国自动优选")
-      ? [regionAutoGroups.find((g) => g.name === "🇺🇸 美国自动优选")]
-      : []),
     {
-      name: "⚡ 自动优选",
-      ...URL_TEST_EAGER,
-      proxies: generalAutoPool,
-    },
-    {
-      name: "🤖 AI 服务",
+      name: "🤖 AI 专线",
       type: "select",
       proxies: unique([
         ...extraNames,
         hasGroup("🇺🇸 美国自动优选") ? "🇺🇸 美国自动优选" : null,
-        hasGroup("🇯🇵 日本自动优选") ? "🇯🇵 日本自动优选" : null,
-        hasGroup("🇹🇼 台湾自动优选") ? "🇹🇼 台湾自动优选" : null,
-        hasGroup("🇸🇬 新加坡自动优选") ? "🇸🇬 新加坡自动优选" : null,
-        "🚀 节点选择",
+        hasGroup("🇯🇵 日本自动") ? "🇯🇵 日本自动" : null,
+        hasGroup("🇹🇼 台湾自动") ? "🇹🇼 台湾自动" : null,
+        hasGroup("🇸🇬 新加坡自动") ? "🇸🇬 新加坡自动" : null,
+        "🚀 日常出海",
         ...usAll,
-        ...nonHkAiNodes,
-        ...allRealNames,
       ]),
     },
+    ...(hasGroup("🇺🇸 美国自动优选")
+      ? [regionGroups.find((g) => g.name === "🇺🇸 美国自动优选")]
+      : []),
     {
-      name: "🌐 Google 服务",
+      name: "📺 视频流媒体",
       type: "select",
-      proxies: unique([
-        "🚀 节点选择",
-        "⚡ 自动优选",
-        ...regionGroupNames,
-        ...allRealNames,
-      ]),
+      proxies: unique(["🚀 日常出海", ...regionNames, "📋 手动选节点"]),
     },
     {
-      name: "💻 GitHub / 开发",
+      name: "📋 手动选节点",
       type: "select",
-      proxies: unique([
-        "🚀 节点选择",
-        "⚡ 自动优选",
-        ...regionGroupNames,
-        "DIRECT",
-        ...allRealNames,
-      ]),
-    },
-    {
-      name: "📺 国际流媒体",
-      type: "select",
-      proxies: unique([
-        "🚀 节点选择",
-        ...regionGroupNames,
-        "⚡ 自动优选",
-        ...allRealNames,
-      ]),
-    },
-    {
-      name: "📲 Telegram",
-      type: "select",
-      proxies: unique([
-        "🚀 节点选择",
-        hasGroup("🇸🇬 新加坡自动优选") ? "🇸🇬 新加坡自动优选" : null,
-        hasGroup("🇭🇰 香港自动优选") ? "🇭🇰 香港自动优选" : null,
-        ...regionGroupNames,
-        "⚡ 自动优选",
-        ...allRealNames,
-      ]),
-    },
-    {
-      name: "📱 社交媒体",
-      type: "select",
-      proxies: unique([
-        "🚀 节点选择",
-        "⚡ 自动优选",
-        ...regionGroupNames,
-        ...allRealNames,
-      ]),
-    },
-    {
-      name: "🎮 游戏平台",
-      type: "select",
-      proxies: unique([
-        "🚀 节点选择",
-        "DIRECT",
-        ...regionGroupNames,
-        "⚡ 自动优选",
-        ...allRealNames,
-      ]),
-    },
-    {
-      name: "🍎 Apple 服务",
-      type: "select",
-      proxies: unique(["DIRECT", "🚀 节点选择", ...regionGroupNames]),
-    },
-    {
-      name: "🪟 Microsoft 服务",
-      type: "select",
-      proxies: unique(["DIRECT", "🚀 节点选择", ...regionGroupNames]),
-    },
-    ...regionAutoGroups.filter((g) => g.name !== "🇺🇸 美国自动优选"),
-    {
-      name: "🎯 全球直连",
-      type: "select",
-      proxies: ["DIRECT", "🚀 节点选择"],
+      proxies: allRealNames,
     },
     {
       name: "🛑 广告拦截",
@@ -728,15 +599,11 @@ function main(config, profileName) {
       proxies: ["REJECT", "DIRECT"],
     },
     {
-      name: "🐟 漏网之鱼",
-      type: "select",
-      proxies: unique([
-        "🚀 节点选择",
-        "⚡ 自动优选",
-        hasGroup("🇺🇸 美国自动优选") ? "🇺🇸 美国自动优选" : null,
-        "DIRECT",
-      ]),
+      name: "⚡ 自动优选",
+      ...URL_TEST_EAGER,
+      proxies: generalAutoPool,
     },
+    ...regionGroups.filter((g) => g.name !== "🇺🇸 美国自动优选"),
   ];
   config.rules = buildRules();
   return config;

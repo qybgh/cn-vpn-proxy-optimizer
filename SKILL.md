@@ -62,22 +62,24 @@ Present a concise 5–8 line summary of what Phase 1 detected, then ask the user
 
 1. **Confirm Scenario** (see [scenarios-and-clients.md](./references/scenarios-and-clients.md) for architecture rules):
    - **Scenario 1 — Pure Standalone Clash Outbound**: Single Clash client for Mainland China daily browsing, dev tools, and AI. (Ask whether they prefer **System Proxy** or full **TUN Mode**; if AGY is installed and no Corporate VPN is used, TUN Mode covers AGY natively without needing ProxyBridge.)
-   - **Scenario 2 — Clash + Multiple Subscriptions / Secondary Outbound VPN**:
-     - *Mode 2S (Multi-Subscription Aggregation & Failover — Recommended when user has 2+ subscription URLs)*: Create a local `proxy-providers` aggregated profile using [multi-sub-failover-template.yaml](./references/multi-sub-failover-template.yaml) + [mihomo-script-template.js](./references/mihomo-script-template.js), providing default **Primary -> Backup Failover (`fallback`)** (to protect non-expiring traffic packs) AND **1-click All-Provider Speed Mix (`url-test`)**! Never use public online Subconverter services (token leak risk).
+   - **Scenario 2 — Clash + Secondary Outbound VPN/Proxy Client**:
      - *Mode 2A (Port/Config Merge — Recommended if secondary tool exposes local SOCKS5/HTTP/WireGuard)*: Inject the secondary outbound port into Mihomo `proxies` (optionally with `dialer-proxy`) so one Clash rule engine dispatches traffic cleanly.
      - *Mode 2B (Closed Commercial VPN App or Dual Proprietary Clients + ProxyBridge)*: Keep at most ONE global TUN (or bind Clash `interface-name: <physical_nic>` to avoid VPN-over-VPN tunneling) and route specific apps via [proxybridge-guide.md](./references/proxybridge-guide.md).
    - **Scenario 3 — Clash + Corporate Intranet VPN**:
      - Use **Layered Coexistence**: Clash in **System Proxy Mode (`TUN: false`)** + **Proxy Guard (`10s`)** + Corporate VPN in `utun` + **Three-Way DNS Isolation** (`"system"` isolated strictly to corporate & LAN domains, never used for public `cn`).
      - If `Antigravity` (`agy`) is installed: Automatically include **ProxyBridge** integration (`socks5h` with `sendDomain: true` -> Clash `mixed_port`) because AGY's background `language_server` subprocesses do not reliably follow macOS GUI system proxy when Clash TUN is off.
-2. **City / Geographic Corridor** (if not obvious):
+2. **Multi-Subscription Aggregation & Failover (Universal Default — Independent of Scenario 1/2/3!)**:
+   - **When >= 2 subscriptions are detected**: Automatically offer and build a local `proxy-providers` aggregated profile ([multi-sub-failover-template.yaml](./references/multi-sub-failover-template.yaml)) by default regardless of which scenario (1, 2, or 3) the user is in! Just confirm which subscription is **Primary** (e.g., monthly-reset quota) vs. **Backup** (e.g., non-expiring traffic pack), and provide default `🛡️ 自动容灾 (主力优先·省流量)` (`fallback`) + 1-click `⚡ 极速混选 (两家谁快用谁)` (`url-test`). Never use public online Subconverter websites (token leak risk).
+   - **When only 1 subscription is detected**: Briefly ask in Phase 2 whether the user has any backup subscription URL they want to aggregate for automatic failover; if not, proceed with single-subscription optimization and inform them in Phase 5 that a 2nd subscription can be added for automatic failover anytime in the future.
+3. **City / Geographic Corridor** (if not obvious):
    - `east` (华东：上海/江浙皖 — HK/JP/TW submarine cable priority)
    - `south` (华南：广深/珠三角/闽琼 — HK/TW/SG ultra-low latency priority)
    - `north` (华北/东北：京津/鲁/东三省 — JP/KR/HK balanced priority)
    - `inland` (华中/西南/西北：成渝/武/陕 — IEPL/IPLC dedicated relay strict priority over direct)
-3. **Corporate VPN Details** *(only if Scenario 3 is selected)*:
+4. **Corporate VPN Details** *(only if Scenario 3 is selected)*:
    - Corporate VPN server hostname/IP (e.g., `vpn.company.com`, or inspect `.ovpn` / live `utun` routes if connected)
    - Dedicated internal/corporate domain suffixes (e.g., `company.com, company.corp`)
-4. **High-Multiplier Node Policy**:
+5. **High-Multiplier Node Policy**:
    - Confirm whether automatic `url-test` groups should exclude high-multiplier nodes (`>= 4x`, default: **Yes**, keeping them available in manual & AI select groups).
 
 Wait for explicit user confirmation before modifying any system or client configuration.
