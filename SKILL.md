@@ -90,12 +90,19 @@ Wait for explicit user confirmation before modifying any system or client config
 
 1. **Create Timestamped Backup + Rollback Script**:
    - Back up all target config files (`verge.yaml`, `config.yaml`, `dns_config.yaml`, `profiles.yaml`, `Merge.yaml`, `Script.js`, and ProxyBridge `.plist` if touched) into a dedicated backup directory and generate an executable `rollback.sh`.
-2. **Generate Configuration from Templates**:
+2. **Verify Pure-US Exit & Filter Polluted/Unstable Nodes (`verify_us_nodes.py`)**:
+   - Never rely solely on regex matching `"美国|US"` in node names (providers may mislabel non-US relays, have IPs polluted/"送中" in Google's GeoIP database causing `"User location is not supported for the API use."`, or suffer high packet loss).
+   - Run [verify_us_nodes.py](./scripts/verify_us_nodes.py) against the user's subscription file(s):
+     ```bash
+     python3 <skill_dir>/scripts/verify_us_nodes.py --data-dir "<clash_config_dir>" --profiles <sub1.yaml> [sub2.yaml ...]
+     ```
+   - Feed the returned `exclude_regex` into `USER_OPTIONS.pollutedOrUnstableUsRegex` in `Script.js`, AND keep `US_AI_VERIFY_URL` (`https://ios.chat.openai.com/public-api/mobile/server_status/v1` with `"expected-status": "200"`) enabled on all US groups so Mihomo also enforces a real-time anti-fake-US gate continuously!
+3. **Generate Configuration from Templates**:
    - Use [mihomo-script-template.js](./references/mihomo-script-template.js) and client guidelines in [scenarios-and-clients.md](./references/scenarios-and-clients.md).
-   - Apply **Anti-Spoofing Test URL**: Use `https://cp.cloudflare.com/generate_204` (HTTPS, immune to entry-relay fake `gstatic` 204 responses) with `unified-delay: true`, `tolerance: 50`, `lazy: false` on primary auto-select (`⚡ 自动优选` and `🇺🇸 美国自动优选`), and quality-first node sorting (`IEPL/IPLC/专线/CN2/9929/V6` before `中转/直连`).
-   - Route `🤖 AI 服务` (OpenAI, Claude/Anthropic, Google Gemini, Antigravity `cloudcode-pa.googleapis.com`, Cursor, Perplexity, Grok, Copilot, Apple Intelligence) to **`🇺🇸 美国自动优选`** by default to avoid Hong Kong AI geo-blocks, while routing Chinese AI (`deepseek.com`, `kimi.com`, `doubao.com`, `qwen.ai`, `bigmodel.cn`, etc.) and Steam CN download CDNs to **`🎯 全球直连`**.
+   - Apply **Anti-Spoofing Test URL**: Use `https://cp.cloudflare.com/generate_204` for Asia/general groups and `expected-status: "200"` on `ios.chat.openai.com` for US/AI groups, with `unified-delay: true`, `tolerance: 50`, and quality-first node sorting (`IEPL/IPLC/专线/CN2/9929/V6` before `中转/直连`).
+   - Route `🤖 AI 专线` (including full Antigravity `PROCESS-NAME,language_server`, `DOMAIN-KEYWORD,cloudcode-pa`, `DOMAIN-KEYWORD,aicode`, `aiplatform.googleapis.com`, `oauth2.googleapis.com`, `accounts.google.com`, plus OpenAI, Claude/Anthropic, Google Gemini, Cursor, Perplexity, Grok, Copilot, Apple Intelligence) strictly to verified Pure-US groups, while routing Chinese AI (`deepseek.com`, `kimi.com`, `doubao.com`, `qwen.ai`, `bigmodel.cn`, etc.) and Steam CN download CDNs to `DIRECT`.
    - If AGY + Scenario 2B/3 applies, verify or generate ProxyBridge config per [proxybridge-guide.md](./references/proxybridge-guide.md).
-3. **Offline Mihomo Core Pre-Flight (`mihomo -t`)**:
+4. **Offline Mihomo Core Pre-Flight (`mihomo -t`)**:
    - Simulate the merged output for every subscription and run `<mihomo_binary> -t -d <config_dir> -f <staged.yaml>`.
    - Fix any schema, loop, or geodata errors until `test is successful` with **0 errors and 0 warnings**.
 

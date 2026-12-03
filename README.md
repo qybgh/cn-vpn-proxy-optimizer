@@ -12,7 +12,7 @@
   - **双栈 IPv6 实测自适应**：自动探测本机是否具备公网原生 IPv6（有则开启以解锁低倍率 `V6` 专线，无则自动关闭防止双栈等待卡顿）。
   - **四大海缆走廊自适应**：根据所在城市匹配最优低延迟亚太节点池（华东日港台 / 华南港台新 / 华北日韩港 / 内陆 BGP 专线优先）。
   - **防伪造端到端测速与防烧流量保护**：采用 `https://cp.cloudflare.com/generate_204` 配合 `unified-delay: true` 防止中转入口伪造假 `204` 延迟；自动剔除流量提示伪节点，自动优选组默认排除 `>=4x` 高倍率节点。
-  - **AI 专属美区自动优选**：自动建立 `🇺🇸 美国自动优选`，将 `🤖 AI 服务`（OpenAI / Claude / Gemini / Antigravity / Cursor / Apple Intelligence 等）默认指向美区彻底避开香港封锁；国内大模型（DeepSeek / Kimi / 豆包 / 千问等）与 Steam 下载 CDN 强制满速直连。
+  - **真美区三重验真与反“送中”污染机制**：不迷信节点名字里的“美国”标签——内置 `scripts/verify_us_nodes.py` 逐节点实测 **① Cloudflare 真实出口国别（`loc=US`）+ ② Google Gemini 官方接口反“送中”定位校验 + ③ 连续多轮无丢包压测** 自动剔除假美区与残次节点；同时为美区组配置实时 `expected-status: "200"` 地区门禁，并完整捕获 Antigravity（`daily-cloudcode-pa` / `aicode` / `language_server`）等全部 AI 流量，彻底根治 `"User location is not supported for the API use."`。
 - **通用增强：多订阅本地聚合容灾（与任意使用场景解耦，默认提供）**
   - 若检测到 2 份及以上订阅链接，默认基于 Mihomo `proxy-providers` 本地合并（零第三方转换站泄露风险），提供 **「🛡️ 自动容灾（主力优先·省流量）」** 与 **「⚡ 极速混选（多机场谁快用谁）」** 一键切换；若当前只有 1 份订阅，会在优化前提问确认或在总结中告知后续随时可加。
   - **极简 5 卡片界面**：利用 Mihomo `hidden: true` 将全部分区测速与主备容灾零件隐藏在后台运行，界面仅保留 `🚀 日常出海`、`🤖 AI 专线`、`📺 视频流媒体`、`📋 手动选节点`、`🛑 广告拦截` 5 个直白开关。

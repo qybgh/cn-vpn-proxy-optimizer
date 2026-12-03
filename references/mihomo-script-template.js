@@ -8,6 +8,8 @@ const USER_OPTIONS = {
   enableIPv6: true,
   // Exclude >= 4x high-multiplier nodes from automatic url-test groups
   excludeHighMultiplierInAuto: true,
+  // Regex of fake-US, Google-polluted ("送中"), or flaky US nodes detected by scripts/verify_us_nodes.py
+  pollutedOrUnstableUsRegex: "",
   // Optional Scenario 3 Corporate VPN domains & gateway IPs (leave empty [] if Scenario 1/2)
   companyDomains: [], // e.g. ["corp-example.com", "internal.corp"]
   companyVpnGatewayHosts: [], // e.g. ["vpn.corp-example.com"]
@@ -17,6 +19,9 @@ const USER_OPTIONS = {
 };
 
 const LATENCY_TEST_URL = "https://cp.cloudflare.com/generate_204";
+// Real-time Pure-US / AI-supported region gate: HK/CN/blocked exits return 403, clean US returns 200
+const US_AI_VERIFY_URL =
+  "https://ios.chat.openai.com/public-api/mobile/server_status/v1";
 
 const URL_TEST_LAZY = {
   type: "url-test",
@@ -33,11 +38,32 @@ const URL_TEST_EAGER = {
   lazy: false,
 };
 
+const URL_TEST_US_STRICT = {
+  type: "url-test",
+  url: US_AI_VERIFY_URL,
+  "expected-status": "200",
+  interval: 180,
+  timeout: 4500,
+  tolerance: 50,
+  lazy: false,
+  hidden: true,
+};
+
 const FALLBACK_HIDDEN = {
   type: "fallback",
   url: LATENCY_TEST_URL,
   interval: 180,
   timeout: 4000,
+  lazy: false,
+  hidden: true,
+};
+
+const FALLBACK_US_STRICT = {
+  type: "fallback",
+  url: US_AI_VERIFY_URL,
+  "expected-status": "200",
+  interval: 180,
+  timeout: 4500,
   lazy: false,
   hidden: true,
 };
@@ -246,7 +272,19 @@ function buildRules() {
 
     "GEOSITE,category-ads-all,🛑 广告拦截",
 
-    // Overseas AI -> 🤖 AI 专线 (US auto-failover / optimal, avoids HK geo-blocks)
+    // Overseas AI -> 🤖 AI 专线 (Verified Pure-US pool, avoids HK/polluted geo-blocks)
+    "PROCESS-NAME,language_server,🤖 AI 专线",
+    "PROCESS-NAME,Antigravity,🤖 AI 专线",
+    "PROCESS-NAME,Antigravity Helper,🤖 AI 专线",
+    "DOMAIN-KEYWORD,cloudcode-pa,🤖 AI 专线",
+    "DOMAIN-KEYWORD,aicode,🤖 AI 专线",
+    "DOMAIN-KEYWORD,antigravity,🤖 AI 专线",
+    "DOMAIN-SUFFIX,aiplatform.googleapis.com,🤖 AI 专线",
+    "DOMAIN-SUFFIX,ai.google.dev,🤖 AI 专线",
+    "DOMAIN-SUFFIX,alkalimakersuiteapplets.pa.googleapis.com,🤖 AI 专线",
+    "DOMAIN-SUFFIX,oauth2.googleapis.com,🤖 AI 专线",
+    "DOMAIN-SUFFIX,oauth2.mtls.googleapis.com,🤖 AI 专线",
+    "DOMAIN-SUFFIX,accounts.google.com,🤖 AI 专线",
     "GEOSITE,openai,🤖 AI 专线",
     "GEOSITE,anthropic,🤖 AI 专线",
     "GEOSITE,google-gemini,🤖 AI 专线",
@@ -332,9 +370,14 @@ function buildRules() {
 }
 
 function buildMultiProviderGroups(providerNames) {
-  const RE2_AUTO_EXCLUDE = USER_OPTIONS.excludeHighMultiplierInAuto
-    ? "(?i)([4-9]|[1-9]\\d+)\\s*[xX倍]|测试|\\btest\\b"
-    : "(?i)测试|\\btest\\b";
+  const baseExclude = USER_OPTIONS.excludeHighMultiplierInAuto
+    ? "([4-9]|[1-9]\\d+)\\s*[xX倍]|测试|\\btest\\b"
+    : "测试|\\btest\\b";
+  const RE2_AUTO_EXCLUDE = `(?i)${baseExclude}`;
+  const RE2_US_CLEAN_EXCLUDE = USER_OPTIONS.pollutedOrUnstableUsRegex
+    ? `(?i)${baseExclude}|${USER_OPTIONS.pollutedOrUnstableUsRegex}`
+    : RE2_AUTO_EXCLUDE;
+
   const corridorMap = {
     east: "(?i)香港|日本|台湾|新加坡|韩国|🇭🇰|🇯🇵|🇹🇼|🇸🇬|🇰🇷|\\b(HK|JP|TW|SG|KR)\\b",
     south: "(?i)香港|台湾|新加坡|🇭🇰|🇹🇼|🇸🇬|\\b(HK|TW|SG)\\b",
@@ -343,7 +386,6 @@ function buildMultiProviderGroups(providerNames) {
   };
   const RE2_CORRIDOR = corridorMap[USER_OPTIONS.corridor] || corridorMap.east;
   const RE2_US = "(?i)美国|🇺🇸|美区|United States|\\bUS\\b";
-  const RE2_AI_NON_HK = "(?i)日本|台湾|新加坡|🇯🇵|🇹🇼|🇸🇬|\\b(JP|TW|SG)\\b";
   const RE2_HK = "(?i)香港|🇭🇰|Hong Kong|\\bHK\\b";
   const RE2_JP = "(?i)日本|🇯🇵|Japan|\\bJP\\b";
   const RE2_TW = "(?i)台湾|🇹🇼|Taiwan|\\bTW\\b";
@@ -351,17 +393,14 @@ function buildMultiProviderGroups(providerNames) {
 
   const asiaChain = [];
   const usChain = [];
-  const aiBakChain = [];
   const hiddenInternalGroups = [];
 
   providerNames.forEach((prov, idx) => {
     const isPrimary = idx === 0;
     const asiaId = `_内部_${prov}_亚太`;
     const usId = `_内部_${prov}_美国`;
-    const bakId = `_内部_${prov}_日新台`;
     asiaChain.push(asiaId);
     usChain.push(usId);
-    aiBakChain.push(bakId);
 
     hiddenInternalGroups.push(
       {
@@ -373,17 +412,10 @@ function buildMultiProviderGroups(providerNames) {
       },
       {
         name: usId,
-        ...(isPrimary ? URL_TEST_EAGER : URL_TEST_LAZY),
+        ...URL_TEST_US_STRICT,
         use: [prov],
         filter: RE2_US,
-        "exclude-filter": RE2_AUTO_EXCLUDE,
-      },
-      {
-        name: bakId,
-        ...URL_TEST_LAZY,
-        use: [prov],
-        filter: RE2_AI_NON_HK,
-        "exclude-filter": RE2_AUTO_EXCLUDE,
+        "exclude-filter": RE2_US_CLEAN_EXCLUDE,
       }
     );
   });
@@ -397,7 +429,6 @@ function buildMultiProviderGroups(providerNames) {
   ];
 
   return [
-    // Only 5 clean visible groups in UI!
     {
       name: "🚀 日常出海",
       type: "select",
@@ -413,13 +444,15 @@ function buildMultiProviderGroups(providerNames) {
       name: "🤖 AI 专线",
       type: "select",
       proxies: [
-        "🛡️ 美国容灾 (主力优先·省流量)",
-        "⚡ 美国极速 (多机场美区谁快用谁)",
-        "🇯🇵 日本自动",
-        "🇸🇬 新加坡自动",
+        "🛡️ 美国容灾 (主力优先·纯正美区)",
+        "⚡ 美国极速 (多机场纯正美区竞速)",
+        "🇺🇸 美国自动",
       ],
       use: providerNames,
       filter: RE2_US,
+      ...(USER_OPTIONS.pollutedOrUnstableUsRegex
+        ? { "exclude-filter": `(?i)${USER_OPTIONS.pollutedOrUnstableUsRegex}` }
+        : {}),
     },
     {
       name: "📺 视频流媒体",
@@ -437,7 +470,6 @@ function buildMultiProviderGroups(providerNames) {
       proxies: ["REJECT", "DIRECT"],
     },
 
-    // Hidden internal auto-engine groups (hidden: true)
     {
       name: "🛡️ 自动容灾 (主力优先·省流量)",
       ...FALLBACK_HIDDEN,
@@ -451,22 +483,22 @@ function buildMultiProviderGroups(providerNames) {
       "exclude-filter": RE2_AUTO_EXCLUDE,
     },
     {
-      name: "🛡️ 美国容灾 (主力优先·省流量)",
-      ...FALLBACK_HIDDEN,
-      proxies: [...usChain, ...aiBakChain],
+      name: "🛡️ 美国容灾 (主力优先·纯正美区)",
+      ...FALLBACK_US_STRICT,
+      proxies: usChain,
     },
     {
-      name: "⚡ 美国极速 (多机场美区谁快用谁)",
-      ...URL_TEST_LAZY,
+      name: "⚡ 美国极速 (多机场纯正美区竞速)",
+      ...URL_TEST_US_STRICT,
       use: providerNames,
       filter: RE2_US,
-      "exclude-filter": RE2_AUTO_EXCLUDE,
+      "exclude-filter": RE2_US_CLEAN_EXCLUDE,
     },
     { name: "🇭🇰 香港自动", ...URL_TEST_LAZY, use: providerNames, filter: RE2_HK, "exclude-filter": RE2_AUTO_EXCLUDE },
     { name: "🇯🇵 日本自动", ...URL_TEST_LAZY, use: providerNames, filter: RE2_JP, "exclude-filter": RE2_AUTO_EXCLUDE },
     { name: "🇹🇼 台湾自动", ...URL_TEST_LAZY, use: providerNames, filter: RE2_TW, "exclude-filter": RE2_AUTO_EXCLUDE },
     { name: "🇸🇬 新加坡自动", ...URL_TEST_LAZY, use: providerNames, filter: RE2_SG, "exclude-filter": RE2_AUTO_EXCLUDE },
-    { name: "🇺🇸 美国自动", ...URL_TEST_LAZY, use: providerNames, filter: RE2_US, "exclude-filter": RE2_AUTO_EXCLUDE },
+    { name: "🇺🇸 美国自动", ...URL_TEST_US_STRICT, use: providerNames, filter: RE2_US, "exclude-filter": RE2_US_CLEAN_EXCLUDE },
     ...hiddenInternalGroups,
   ];
 }
@@ -509,10 +541,17 @@ function main(config, profileName) {
     return sortByQuality(normal.length > 0 ? normal : matched);
   };
 
-  const usAll = sortByQuality(
-    allRealNames.filter((n) => REGION_PATTERNS.US.test(n))
+  const badUsRe = USER_OPTIONS.pollutedOrUnstableUsRegex
+    ? new RegExp(USER_OPTIONS.pollutedOrUnstableUsRegex, "i")
+    : null;
+  const isCleanUs = (n) =>
+    REGION_PATTERNS.US.test(n) && (!badUsRe || !badUsRe.test(n));
+
+  const usAll = sortByQuality(allRealNames.filter(isCleanUs));
+  const usAutoClean = allRealNames.filter((n) => isCleanUs(n) && isAutoCandidate(n));
+  const usAuto = sortByQuality(
+    usAutoClean.length > 0 ? usAutoClean : pickRegionAuto(REGION_PATTERNS.US)
   );
-  const usAuto = pickRegionAuto(REGION_PATTERNS.US);
   const hkAuto = pickRegionAuto(REGION_PATTERNS.HK);
   const jpAuto = pickRegionAuto(REGION_PATTERNS.JP);
   const twAuto = pickRegionAuto(REGION_PATTERNS.TW);
@@ -532,11 +571,11 @@ function main(config, profileName) {
 
   const regionGroups = [];
   const regionNames = [];
-  const addRegionGroup = (name, nodes, eager, visible) => {
+  const addRegionGroup = (name, nodes, isUsStrict, visible) => {
     if (nodes.length > 0) {
       regionGroups.push({
         name,
-        ...(eager ? URL_TEST_EAGER : URL_TEST_LAZY),
+        ...(isUsStrict ? URL_TEST_US_STRICT : URL_TEST_LAZY),
         hidden: !visible,
         proxies: nodes,
       });

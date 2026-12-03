@@ -12,7 +12,7 @@ install_to() {
   rm -rf "${target:?}/SKILL.md" "${target:?}/README.md" "${target:?}/scripts" "${target:?}/references"
   cp "$SRC_DIR/SKILL.md" "$SRC_DIR/README.md" "$target/"
   cp -R "$SRC_DIR/scripts" "$SRC_DIR/references" "$target/"
-  chmod +x "$target/scripts/detect_env.py"
+  chmod +x "$target/scripts/"*.py
   echo "✅ 已安装到 $label: $target"
 }
 
