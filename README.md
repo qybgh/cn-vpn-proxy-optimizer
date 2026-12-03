@@ -12,7 +12,7 @@
   - **双栈 IPv6 实测自适应**：自动探测本机是否具备公网原生 IPv6（有则开启以解锁低倍率 `V6` 专线，无则自动关闭防止双栈等待卡顿）。
   - **四大海缆走廊自适应**：根据所在城市匹配最优低延迟亚太节点池（华东日港台 / 华南港台新 / 华北日韩港 / 内陆 BGP 专线优先）。
   - **防伪造端到端测速与防烧流量保护**：采用 `https://cp.cloudflare.com/generate_204` 配合 `unified-delay: true` 防止中转入口伪造假 `204` 延迟；自动剔除流量提示伪节点，自动优选组默认排除 `>=4x` 高倍率节点。
-  - **真美区三重验真与反“送中”污染机制**：不迷信节点名字里的“美国”标签——内置 `scripts/verify_us_nodes.py` 逐节点实测 **① Cloudflare 真实出口国别（`loc=US`）+ ② Google Gemini 官方接口反“送中”定位校验 + ③ 连续多轮无丢包压测** 自动剔除假美区与残次节点；同时为美区组配置实时 `expected-status: "200"` 地区门禁，并完整捕获 Antigravity（`daily-cloudcode-pa` / `aicode` / `language_server`）等全部 AI 流量，彻底根治 `"User location is not supported for the API use."`。
+  - **AI 专线四关反「送中」真机验真与多国区智能编排**：不迷信节点名字标签、也不局限于高延迟美区——内置隔离沙盒检测脚本 `scripts/verify_ai_nodes.py`，对全部非受限区候选节点逐一实测 **① OpenAI `200` 门禁 + ② Cloudflare 真实物理出口核验 + ③ Google 内部 GFE（`youtube.com/premium`）真实反「送中」定位核验 + ④ AGY `daily-cloudcode-pa` 与 Gemini 连续多轮零丢包压测**，100% 剔除假地区与被 Google 标记「送中」的污染节点；自动为 `🤖 AI 专线` 构建 **「全局自动容灾 / 全局自动极速」+「实测最快 2 个国家 + 美国 各一对容灾/极速接口」+「已验真纯净单节点」**，彻底根治 `"User location is not supported for the API use."` 与连接 `EOF`。
 - **通用增强：多订阅本地聚合容灾（与任意使用场景解耦，默认提供）**
   - 若检测到 2 份及以上订阅链接，默认基于 Mihomo `proxy-providers` 本地合并（零第三方转换站泄露风险），提供 **「🛡️ 自动容灾（主力优先·省流量）」** 与 **「⚡ 极速混选（多机场谁快用谁）」** 一键切换；若当前只有 1 份订阅，会在优化前提问确认或在总结中告知后续随时可加。
   - **极简 5 卡片界面**：利用 Mihomo `hidden: true` 将全部分区测速与主备容灾零件隐藏在后台运行，界面仅保留 `🚀 日常出海`、`🤖 AI 专线`、`📺 视频流媒体`、`📋 手动选节点`、`🛑 广告拦截` 5 个直白开关。
@@ -59,9 +59,11 @@ cn-vpn-proxy-optimizer/
 ├── SKILL.md                             # Agent 核心工作流指令
 ├── install.sh                           # 跨 Agent 一键安装脚本 (AGY / Claude Code / Codex)
 ├── scripts/
-│   └── detect_env.py                    # 跨平台零依赖环境自动检测脚本 (macOS / Windows / Linux)
+│   ├── detect_env.py                    # 跨平台零依赖环境自动检测脚本 (macOS / Windows / Linux)
+│   └── verify_ai_nodes.py               # 隔离沙盒四关反「送中」多国区 AI 节点验真脚本
 ├── references/
-│   ├── mihomo-script-template.js        # 参数化 Mihomo 全局扩展脚本模板
+│   ├── mihomo-script-template.js        # 参数化 Mihomo 全局扩展脚本模板 (单订阅 + 多订阅通用)
+│   ├── multi-sub-failover-template.yaml # 多订阅本地聚合容灾配置模板 (proxy-providers)
 │   ├── proxybridge-guide.md             # ProxyBridge + AGY 进程透明代理配置模板
 │   └── scenarios-and-clients.md         # 场景架构矩阵、四大地域走廊与多客户端路径参考
 └── LICENSE
