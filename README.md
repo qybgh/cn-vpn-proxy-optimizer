@@ -13,8 +13,9 @@
   - **四大海缆走廊自适应**：根据所在城市匹配最优低延迟亚太节点池（华东日港台 / 华南港台新 / 华北日韩港 / 内陆 BGP 专线优先）。
   - **防伪造端到端测速与防烧流量保护**：采用 `https://cp.cloudflare.com/generate_204` 配合 `unified-delay: true` 防止中转入口伪造假 `204` 延迟；自动剔除流量提示伪节点，自动优选组默认排除 `>=4x` 高倍率节点。
   - **AI 专属美区自动优选**：自动建立 `🇺🇸 美国自动优选`，将 `🤖 AI 服务`（OpenAI / Claude / Gemini / Antigravity / Cursor / Apple Intelligence 等）默认指向美区彻底避开香港封锁；国内大模型（DeepSeek / Kimi / 豆包 / 千问等）与 Steam 下载 CDN 强制满速直连。
-- **场景 2：Clash + 第二出海工具 / 多代理协同**
-  - 支持本地端口纳管与链式代理前置加速（`dialer-proxy`），或封闭商业 VPN 场景下绑定物理网卡（`interface-name`）+ `ProxyBridge` 按进程分流，杜绝 VPN 套 VPN。
+- **场景 2：多订阅本地聚合容灾 & 第二出海工具协同**
+  - **多订阅聚合容灾（零隐私泄露本地合并）**：基于 Mihomo `proxy-providers` 本地聚合 2 份及以上订阅，默认支持 **「🛡️ 主备优先级故障转移（优先消耗包月套餐，故障自动秒切按量备用套餐）」** 与 **「⚡ 多机场无差别极速混选」** 一键切换。
+  - **双工具协同**：支持本地端口纳管与链式代理前置加速（`dialer-proxy`），或封闭商业 VPN 场景下绑定物理网卡（`interface-name`）+ `ProxyBridge` 按进程分流，杜绝 VPN 套 VPN。
 - **场景 3：Clash + 公司内网 VPN 无感双开**（OpenVPN / AnyConnect / EasyConnect / aTrust / FortiClient / WireGuard）
   - **不挑连接先后顺序**：系统代理 + `10s` 代理守护（Proxy Guard）+ 操作系统原生 Bypass 公司内网域名。
   - **三向 DNS 严格隔离**：`"system"` 仅限公司专属域名与私有局域网使用；国内公网 100% 锁死纯 IP 加密 DoH（`223.5.5.5` / `1.12.12.12`），对公司 DNS 零个人浏览记录泄露并锁死本地城市 CDN；海外 100% 走代理加密隧道。

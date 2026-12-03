@@ -1,0 +1,39 @@
+# 多订阅聚合容灾配置模板（配合全局 Merge.yaml + Script.js 使用）
+# 说明：
+# 1. 排第 1 位的 provider（如 PrimarySub）默认作为【主力优先消耗】（适合包月定时清零套餐）
+# 2. 排第 2 位及之后的 provider（如 BackupSub）默认作为【自动故障转移备选】（适合不限时按量套餐或备用机场）
+# 3. 策略组内同时生成「🛡️ 主备容灾 (保流量)」与「⚡ 极速混选 (无差别)」，支持在界面一键切换模式
+# 4. 如需接入第 3 家订阅，直接在 proxy-providers 下按相同格式追加即可，Script.js 会自动纳入容灾链与混选池
+
+proxies: []
+
+proxy-providers:
+  PrimarySub:
+    type: http
+    url: "https://example-provider-1.com/api/v1/client/subscribe?token=REPLACE_WITH_TOKEN_1"
+    path: ./proxy_providers/primary_sub.yaml
+    interval: 86400
+    exclude-filter: "剩余|流量|到期|重置|官网|建议|套餐|过期|有效|网址|客服|通知|群组|频道|订阅|更新|Traffic|Expire|Reset|Website|Notice|Status"
+    override:
+      additional-prefix: "[主力] "
+    health-check:
+      enable: true
+      url: https://cp.cloudflare.com/generate_204
+      interval: 300
+      timeout: 4000
+      lazy: false
+
+  BackupSub:
+    type: http
+    url: "https://example-provider-2.com/api/v1/client/subscribe?token=REPLACE_WITH_TOKEN_2"
+    path: ./proxy_providers/backup_sub.yaml
+    interval: 86400
+    exclude-filter: "剩余|流量|到期|重置|官网|建议|套餐|过期|有效|网址|客服|通知|群组|频道|订阅|更新|Traffic|Expire|Reset|Website|Notice|Status"
+    override:
+      additional-prefix: "[备用] "
+    health-check:
+      enable: true
+      url: https://cp.cloudflare.com/generate_204
+      interval: 300
+      timeout: 4000
+      lazy: false

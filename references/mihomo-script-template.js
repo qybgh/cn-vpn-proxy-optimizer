@@ -346,8 +346,199 @@ function buildRules() {
   ];
 }
 
+function buildMultiProviderGroups(providerNames) {
+  const getLabel = (p, idx) =>
+    idx === 0 ? `🥇 ${p}` : `🛡️ ${p}`;
+
+  const RE2_AUTO_EXCLUDE = USER_OPTIONS.excludeHighMultiplierInAuto
+    ? "(?i)([4-9]|[1-9]\\d+)\\s*[xX倍]|测试|\\btest\\b"
+    : "(?i)测试|\\btest\\b";
+  const corridorMap = {
+    east: "(?i)香港|日本|台湾|新加坡|韩国|🇭🇰|🇯🇵|🇹🇼|🇸🇬|🇰🇷|\\b(HK|JP|TW|SG|KR)\\b",
+    south: "(?i)香港|台湾|新加坡|🇭🇰|🇹🇼|🇸🇬|\\b(HK|TW|SG)\\b",
+    north: "(?i)日本|韩国|香港|新加坡|🇯🇵|🇰🇷|🇭🇰|🇸🇬|\\b(JP|KR|HK|SG)\\b",
+    inland: "(?i)香港|新加坡|日本|台湾|🇭🇰|🇸🇬|🇯🇵|🇹🇼|\\b(HK|SG|JP|TW)\\b",
+  };
+  const RE2_CORRIDOR = corridorMap[USER_OPTIONS.corridor] || corridorMap.east;
+  const RE2_US = "(?i)美国|🇺🇸|美区|United States|\\bUS\\b";
+  const RE2_AI_NON_HK = "(?i)日本|台湾|新加坡|🇯🇵|🇹🇼|🇸🇬|\\b(JP|TW|SG)\\b";
+
+  const asiaPerProvider = [];
+  const usPerProvider = [];
+  const aiBackupPerProvider = [];
+  const subProviderGroups = [];
+
+  providerNames.forEach((prov, idx) => {
+    const isPrimary = idx === 0;
+    const tag = getLabel(prov, idx);
+    const asiaName = `${tag} 亚太优选`;
+    const usName = `${tag} 美国优选`;
+    const aiBakName = `${tag} 日新台备选`;
+    asiaPerProvider.push(asiaName);
+    usPerProvider.push(usName);
+    aiBackupPerProvider.push(aiBakName);
+
+    subProviderGroups.push(
+      {
+        name: asiaName,
+        ...(isPrimary ? URL_TEST_EAGER : URL_TEST_LAZY),
+        use: [prov],
+        filter: RE2_CORRIDOR,
+        "exclude-filter": RE2_AUTO_EXCLUDE,
+      },
+      {
+        name: usName,
+        ...(isPrimary ? URL_TEST_EAGER : URL_TEST_LAZY),
+        use: [prov],
+        filter: RE2_US,
+        "exclude-filter": RE2_AUTO_EXCLUDE,
+      },
+      {
+        name: aiBakName,
+        ...URL_TEST_LAZY,
+        use: [prov],
+        filter: RE2_AI_NON_HK,
+        "exclude-filter": RE2_AUTO_EXCLUDE,
+      }
+    );
+  });
+
+  const FALLBACK_COMMON = {
+    type: "fallback",
+    url: LATENCY_TEST_URL,
+    interval: 180,
+    timeout: 4000,
+    lazy: false,
+  };
+
+  return [
+    {
+      name: "🚀 节点选择",
+      type: "select",
+      proxies: [
+        "🛡️ 亚太主备容灾 (保流量)",
+        "⚡ 亚太极速混选 (无差别)",
+        "🛡️ 美国主备容灾 (保流量)",
+        "⚡ 美国极速混选 (无差别)",
+        ...asiaPerProvider,
+        ...usPerProvider,
+        "DIRECT",
+      ],
+      use: providerNames,
+    },
+    {
+      name: "🤖 AI 服务",
+      type: "select",
+      proxies: [
+        "🛡️ 美国主备容灾 (保流量)",
+        "⚡ 美国极速混选 (无差别)",
+        ...usPerProvider,
+        "🚀 节点选择",
+      ],
+      use: providerNames,
+      filter: RE2_US,
+    },
+    {
+      name: "🛡️ 亚太主备容灾 (保流量)",
+      ...FALLBACK_COMMON,
+      proxies: asiaPerProvider,
+    },
+    {
+      name: "🛡️ 美国主备容灾 (保流量)",
+      ...FALLBACK_COMMON,
+      proxies: [...usPerProvider, ...aiBackupPerProvider],
+    },
+    {
+      name: "⚡ 亚太极速混选 (无差别)",
+      ...URL_TEST_LAZY,
+      use: providerNames,
+      filter: RE2_CORRIDOR,
+      "exclude-filter": RE2_AUTO_EXCLUDE,
+    },
+    {
+      name: "⚡ 美国极速混选 (无差别)",
+      ...URL_TEST_LAZY,
+      use: providerNames,
+      filter: RE2_US,
+      "exclude-filter": RE2_AUTO_EXCLUDE,
+    },
+    {
+      name: "🌐 Google 服务",
+      type: "select",
+      proxies: ["🚀 节点选择", "🛡️ 亚太主备容灾 (保流量)", "⚡ 亚太极速混选 (无差别)", "🛡️ 美国主备容灾 (保流量)"],
+    },
+    {
+      name: "💻 GitHub / 开发",
+      type: "select",
+      proxies: ["🚀 节点选择", "🛡️ 亚太主备容灾 (保流量)", "⚡ 亚太极速混选 (无差别)", "DIRECT"],
+    },
+    {
+      name: "📺 国际流媒体",
+      type: "select",
+      proxies: ["🚀 节点选择", "🛡️ 亚太主备容灾 (保流量)", "⚡ 亚太极速混选 (无差别)", "🛡️ 美国主备容灾 (保流量)"],
+    },
+    {
+      name: "📲 Telegram",
+      type: "select",
+      proxies: ["🚀 节点选择", "🛡️ 亚太主备容灾 (保流量)", "⚡ 亚太极速混选 (无差别)"],
+    },
+    {
+      name: "📱 社交媒体",
+      type: "select",
+      proxies: ["🚀 节点选择", "🛡️ 亚太主备容灾 (保流量)", "⚡ 亚太极速混选 (无差别)", "🛡️ 美国主备容灾 (保流量)"],
+    },
+    {
+      name: "🎮 游戏平台",
+      type: "select",
+      proxies: ["🚀 节点选择", "DIRECT", "🛡️ 亚太主备容灾 (保流量)", "⚡ 亚太极速混选 (无差别)"],
+    },
+    {
+      name: "🍎 Apple 服务",
+      type: "select",
+      proxies: ["DIRECT", "🚀 节点选择", "🛡️ 美国主备容灾 (保流量)", "🛡️ 亚太主备容灾 (保流量)"],
+    },
+    {
+      name: "🪟 Microsoft 服务",
+      type: "select",
+      proxies: ["DIRECT", "🚀 节点选择", "🛡️ 美国主备容灾 (保流量)", "🛡️ 亚太主备容灾 (保流量)"],
+    },
+    ...subProviderGroups,
+    {
+      name: "🎯 全球直连",
+      type: "select",
+      proxies: ["DIRECT", "🚀 节点选择"],
+    },
+    {
+      name: "🛑 广告拦截",
+      type: "select",
+      proxies: ["REJECT", "DIRECT"],
+    },
+    {
+      name: "🐟 漏网之鱼",
+      type: "select",
+      proxies: ["🚀 节点选择", "🛡️ 亚太主备容灾 (保流量)", "⚡ 亚太极速混选 (无差别)", "DIRECT"],
+    },
+  ];
+}
+
 function main(config, profileName) {
-  if (!config || !Array.isArray(config.proxies)) return config;
+  if (!config) return config;
+
+  // Multi-subscription proxy-providers aggregation mode
+  const providerObj = config["proxy-providers"];
+  if (
+    providerObj &&
+    typeof providerObj === "object" &&
+    Object.keys(providerObj).length > 0
+  ) {
+    config.ipv6 = USER_OPTIONS.enableIPv6;
+    config.dns = buildDnsConfig();
+    config["proxy-groups"] = buildMultiProviderGroups(Object.keys(providerObj));
+    config.rules = buildRules();
+    return config;
+  }
+
+  if (!Array.isArray(config.proxies)) return config;
 
   if (USER_OPTIONS.extraLocalProxies.length > 0) {
     config.proxies.push(...USER_OPTIONS.extraLocalProxies);
