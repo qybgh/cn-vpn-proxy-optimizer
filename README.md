@@ -72,3 +72,7 @@ cn-vpn-proxy-optimizer/
 ## License
 
 MIT
+
+## 社区认可
+
+本项目积极参与并认可 [LINUX DO](https://linux.do) 社区。
