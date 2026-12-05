@@ -23,6 +23,8 @@
   - **三向 DNS 严格隔离**：`"system"` 仅限公司专属域名与私有局域网使用；国内公网 100% 锁死纯 IP 加密 DoH（`223.5.5.5` / `1.12.12.12`），对公司 DNS 零个人浏览记录泄露并锁死本地城市 CDN；海外 100% 走代理加密隧道。
 - **Antigravity (AGY) 自动识别与 ProxyBridge 联动**
   - 当检测到本机安装 `Antigravity` 且不便开启 Clash 全局 TUN（如同时连接公司 VPN）时，自动校验或生成 `ProxyBridge` 按进程透明转发配置（`socks5h` + `sendDomain: true`）。
+- **iOS 小火箭（Shadowrocket）一键导出（移动端同步）**
+  - 内置 `scripts/generate_shadowrocket_conf.py`，可将桌面端实测筛出的**四关反「送中」AI 节点白名单**、地域走廊分流、加密 DoH、防 iOS 50MB 内存查杀的轻量化规则集以及多订阅主备容灾一键导出为 `.conf` 文件，AirDrop 到 iPhone 即可使用。
 
 ---
 
@@ -60,12 +62,14 @@ cn-vpn-proxy-optimizer/
 ├── install.sh                           # 跨 Agent 一键安装脚本 (AGY / Claude Code / Codex)
 ├── scripts/
 │   ├── detect_env.py                    # 跨平台零依赖环境自动检测脚本 (macOS / Windows / Linux)
-│   └── verify_ai_nodes.py               # 隔离沙盒四关反「送中」多国区 AI 节点验真脚本
+│   ├── verify_ai_nodes.py               # 隔离沙盒四关反「送中」多国区 AI 节点验真脚本
+│   └── generate_shadowrocket_conf.py    # iOS 小火箭 (Shadowrocket) 轻量 .conf 配置导出脚本
 ├── references/
 │   ├── mihomo-script-template.js        # 参数化 Mihomo 全局扩展脚本模板 (单订阅 + 多订阅通用)
 │   ├── multi-sub-failover-template.yaml # 多订阅本地聚合容灾配置模板 (proxy-providers)
 │   ├── proxybridge-guide.md             # ProxyBridge + AGY 进程透明代理配置模板
-│   └── scenarios-and-clients.md         # 场景架构矩阵、四大地域走廊与多客户端路径参考
+│   ├── scenarios-and-clients.md         # 场景架构矩阵、四大地域走廊与多客户端路径参考
+│   └── shadowrocket-guide.md            # iOS 小火箭导入步骤与 50MB 内存安全规范
 └── LICENSE
 ```
 
