@@ -8,15 +8,17 @@ const USER_OPTIONS = {
   enableIPv6: true,
   // Exclude >= 4x high-multiplier nodes from automatic url-test / fallback groups
   excludeHighMultiplierInAuto: true,
-  // Top 2 fastest verified non-US AI countries from scripts/verify_ai_nodes.py (paired with "US")
-  aiTopCountries: ["SG", "JP"],
-  // Exact whitelist regex of 4-gate verified clean AI nodes from scripts/verify_ai_nodes.py (preferred when populated)
-  verifiedAiWhitelistRegex: "",
-  // Fallback negative regex of polluted ("送中") / fake / unstable AI nodes from scripts/verify_ai_nodes.py
-  pollutedOrUnstableAiRegex: "",
+  // Top 2 fastest verified non-US clean countries from scripts/verify_ai_nodes.py (paired with "US")
+  cleanTopCountries: ["SG", "JP"],
+  // Optional preferred fixed country for 💎 纯净节点 matching user's Google account ToS region (e.g. "US", "SG", "JP", or "" for auto failover first)
+  preferredCleanRegion: "",
+  // Exact whitelist regex of 4-gate verified clean nodes from scripts/verify_ai_nodes.py (preferred when populated)
+  verifiedCleanWhitelistRegex: "",
+  // Fallback negative regex of polluted ("送中") / fake / unstable nodes from scripts/verify_ai_nodes.py
+  pollutedOrUnstableCleanRegex: "",
   // Optional per-country list of provider names that actually contain >=1 verified clean node in that country
   // Prevents Mihomo empty-group errors when one provider has 0 clean nodes in a given country, e.g. { SG: ["Sub2"], JP: ["Sub1", "Sub2"], US: ["Sub2"] }
-  aiCleanProvidersByCountry: {},
+  cleanProvidersByCountry: {},
   // Optional Scenario 3 Corporate VPN domains & gateway IPs (leave empty [] if Scenario 1/2)
   companyDomains: [], // e.g. ["corp-example.com", "internal.corp"]
   companyVpnGatewayHosts: [], // e.g. ["vpn.corp-example.com"]
@@ -287,72 +289,75 @@ function buildRules() {
 
     "GEOSITE,category-ads-all,🛑 广告拦截",
 
-    // Overseas AI -> 🤖 AI 专线 (4-Gate verified non-restricted & anti-"送中" pool)
-    "PROCESS-NAME,language_server,🤖 AI 专线",
-    "PROCESS-NAME,Antigravity,🤖 AI 专线",
-    "PROCESS-NAME,Antigravity Helper,🤖 AI 专线",
-    "DOMAIN-KEYWORD,cloudcode-pa,🤖 AI 专线",
-    "DOMAIN-KEYWORD,aicode,🤖 AI 专线",
-    "DOMAIN-KEYWORD,antigravity,🤖 AI 专线",
-    "DOMAIN-SUFFIX,aiplatform.googleapis.com,🤖 AI 专线",
-    "DOMAIN-SUFFIX,ai.google.dev,🤖 AI 专线",
-    "DOMAIN-SUFFIX,alkalimakersuiteapplets.pa.googleapis.com,🤖 AI 专线",
-    "DOMAIN-SUFFIX,oauth2.googleapis.com,🤖 AI 专线",
-    "DOMAIN-SUFFIX,oauth2.mtls.googleapis.com,🤖 AI 专线",
-    "DOMAIN-SUFFIX,accounts.google.com,🤖 AI 专线",
-    "GEOSITE,openai,🤖 AI 专线",
-    "GEOSITE,anthropic,🤖 AI 专线",
-    "GEOSITE,google-gemini,🤖 AI 专线",
-    "GEOSITE,category-ai-!cn,🤖 AI 专线",
-    "DOMAIN-SUFFIX,chatgpt.com,🤖 AI 专线",
-    "DOMAIN-SUFFIX,oaistatic.com,🤖 AI 专线",
-    "DOMAIN-SUFFIX,oaiusercontent.com,🤖 AI 专线",
-    "DOMAIN-SUFFIX,sora.com,🤖 AI 专线",
-    "DOMAIN-SUFFIX,claude.ai,🤖 AI 专线",
-    "DOMAIN-SUFFIX,claude.com,🤖 AI 专线",
-    "DOMAIN-SUFFIX,claudeusercontent.com,🤖 AI 专线",
-    "DOMAIN-SUFFIX,anthropic.com,🤖 AI 专线",
-    "DOMAIN-SUFFIX,gemini.google.com,🤖 AI 专线",
-    "DOMAIN-SUFFIX,aistudio.google.com,🤖 AI 专线",
-    "DOMAIN-SUFFIX,generativelanguage.googleapis.com,🤖 AI 专线",
-    "DOMAIN-SUFFIX,alkalimakersuite-pa.clients6.google.com,🤖 AI 专线",
-    "DOMAIN-SUFFIX,deepmind.com,🤖 AI 专线",
-    "DOMAIN-SUFFIX,deepmind.google,🤖 AI 专线",
-    "DOMAIN-SUFFIX,notebooklm.google.com,🤖 AI 专线",
-    "DOMAIN-SUFFIX,notebooklm.google,🤖 AI 专线",
-    "DOMAIN-SUFFIX,labs.google,🤖 AI 专线",
-    "DOMAIN-SUFFIX,antigravity.google,🤖 AI 专线",
-    "DOMAIN-SUFFIX,cloudcode-pa.googleapis.com,🤖 AI 专线",
-    "DOMAIN-SUFFIX,daily-cloudcode-pa.sandbox.googleapis.com,🤖 AI 专线",
-    "DOMAIN-SUFFIX,cursor.sh,🤖 AI 专线",
-    "DOMAIN-SUFFIX,cursor.com,🤖 AI 专线",
-    "DOMAIN-SUFFIX,cursor-cdn.com,🤖 AI 专线",
-    "DOMAIN-SUFFIX,windsurf.com,🤖 AI 专线",
-    "DOMAIN-SUFFIX,codeium.com,🤖 AI 专线",
-    "DOMAIN-SUFFIX,perplexity.ai,🤖 AI 专线",
-    "DOMAIN-SUFFIX,x.ai,🤖 AI 专线",
-    "DOMAIN-SUFFIX,grok.com,🤖 AI 专线",
-    "DOMAIN-SUFFIX,githubcopilot.com,🤖 AI 专线",
-    "DOMAIN-SUFFIX,copilot.microsoft.com,🤖 AI 专线",
-    "DOMAIN-SUFFIX,poe.com,🤖 AI 专线",
-    "DOMAIN-SUFFIX,mistral.ai,🤖 AI 专线",
-    "DOMAIN-SUFFIX,groq.com,🤖 AI 专线",
-    "DOMAIN-SUFFIX,huggingface.co,🤖 AI 专线",
-    "DOMAIN-SUFFIX,hf.co,🤖 AI 专线",
-    "DOMAIN-SUFFIX,openrouter.ai,🤖 AI 专线",
-    "DOMAIN-SUFFIX,apple-relay.apple.com,🤖 AI 专线",
-    "DOMAIN-SUFFIX,apple-relay.cloudflare.com,🤖 AI 专线",
-    "DOMAIN-SUFFIX,apple-relay.fastly-edge.com,🤖 AI 专线",
-    "DOMAIN-SUFFIX,cp4.cloudflare.com,🤖 AI 专线",
-    "DOMAIN-SUFFIX,gspe1-ssl.ls.apple.com,🤖 AI 专线",
-
-    // Video Streaming -> 📺 视频流媒体
+    // Video Streaming -> 📺 视频流媒体 (placed BEFORE Google Core so YouTube uses ⚡ 纯净自动极速 without burning 3x US quota)
     "GEOSITE,youtube,📺 视频流媒体",
     "GEOSITE,netflix,📺 视频流媒体",
     "GEOIP,netflix,📺 视频流媒体,no-resolve",
     "GEOSITE,disney,📺 视频流媒体",
     "GEOSITE,spotify,📺 视频流媒体",
     "GEOSITE,tiktok,📺 视频流媒体",
+
+    // Overseas AI + Google Core Ecosystem -> 💎 纯净节点 (4-Gate verified non-restricted & anti-"送中" pool)
+    "PROCESS-NAME,language_server,💎 纯净节点",
+    "PROCESS-NAME,Antigravity,💎 纯净节点",
+    "PROCESS-NAME,Antigravity Helper,💎 纯净节点",
+    "DOMAIN-KEYWORD,cloudcode-pa,💎 纯净节点",
+    "DOMAIN-KEYWORD,aicode,💎 纯净节点",
+    "DOMAIN-KEYWORD,antigravity,💎 纯净节点",
+    "DOMAIN-SUFFIX,aiplatform.googleapis.com,💎 纯净节点",
+    "DOMAIN-SUFFIX,ai.google.dev,💎 纯净节点",
+    "DOMAIN-SUFFIX,alkalimakersuiteapplets.pa.googleapis.com,💎 纯净节点",
+    "DOMAIN-SUFFIX,oauth2.googleapis.com,💎 纯净节点",
+    "DOMAIN-SUFFIX,oauth2.mtls.googleapis.com,💎 纯净节点",
+    "DOMAIN-SUFFIX,accounts.google.com,💎 纯净节点",
+    "GEOSITE,openai,💎 纯净节点",
+    "GEOSITE,anthropic,💎 纯净节点",
+    "GEOSITE,google-gemini,💎 纯净节点",
+    "GEOSITE,category-ai-!cn,💎 纯净节点",
+    "DOMAIN-SUFFIX,chatgpt.com,💎 纯净节点",
+    "DOMAIN-SUFFIX,oaistatic.com,💎 纯净节点",
+    "DOMAIN-SUFFIX,oaiusercontent.com,💎 纯净节点",
+    "DOMAIN-SUFFIX,sora.com,💎 纯净节点",
+    "DOMAIN-SUFFIX,claude.ai,💎 纯净节点",
+    "DOMAIN-SUFFIX,claude.com,💎 纯净节点",
+    "DOMAIN-SUFFIX,claudeusercontent.com,💎 纯净节点",
+    "DOMAIN-SUFFIX,anthropic.com,💎 纯净节点",
+    "DOMAIN-SUFFIX,gemini.google.com,💎 纯净节点",
+    "DOMAIN-SUFFIX,aistudio.google.com,💎 纯净节点",
+    "DOMAIN-SUFFIX,generativelanguage.googleapis.com,💎 纯净节点",
+    "DOMAIN-SUFFIX,alkalimakersuite-pa.clients6.google.com,💎 纯净节点",
+    "DOMAIN-SUFFIX,deepmind.com,💎 纯净节点",
+    "DOMAIN-SUFFIX,deepmind.google,💎 纯净节点",
+    "DOMAIN-SUFFIX,notebooklm.google.com,💎 纯净节点",
+    "DOMAIN-SUFFIX,notebooklm.google,💎 纯净节点",
+    "DOMAIN-SUFFIX,labs.google,💎 纯净节点",
+    "DOMAIN-SUFFIX,antigravity.google,💎 纯净节点",
+    "DOMAIN-SUFFIX,cloudcode-pa.googleapis.com,💎 纯净节点",
+    "DOMAIN-SUFFIX,daily-cloudcode-pa.sandbox.googleapis.com,💎 纯净节点",
+    "DOMAIN-SUFFIX,cursor.sh,💎 纯净节点",
+    "DOMAIN-SUFFIX,cursor.com,💎 纯净节点",
+    "DOMAIN-SUFFIX,cursor-cdn.com,💎 纯净节点",
+    "DOMAIN-SUFFIX,windsurf.com,💎 纯净节点",
+    "DOMAIN-SUFFIX,codeium.com,💎 纯净节点",
+    "DOMAIN-SUFFIX,perplexity.ai,💎 纯净节点",
+    "DOMAIN-SUFFIX,x.ai,💎 纯净节点",
+    "DOMAIN-SUFFIX,grok.com,💎 纯净节点",
+    "DOMAIN-SUFFIX,githubcopilot.com,💎 纯净节点",
+    "DOMAIN-SUFFIX,copilot.microsoft.com,💎 纯净节点",
+    "DOMAIN-SUFFIX,poe.com,💎 纯净节点",
+    "DOMAIN-SUFFIX,mistral.ai,💎 纯净节点",
+    "DOMAIN-SUFFIX,groq.com,💎 纯净节点",
+    "DOMAIN-SUFFIX,huggingface.co,💎 纯净节点",
+    "DOMAIN-SUFFIX,hf.co,💎 纯净节点",
+    "DOMAIN-SUFFIX,openrouter.ai,💎 纯净节点",
+    "DOMAIN-SUFFIX,apple-relay.apple.com,💎 纯净节点",
+    "DOMAIN-SUFFIX,apple-relay.cloudflare.com,💎 纯净节点",
+    "DOMAIN-SUFFIX,apple-relay.fastly-edge.com,💎 纯净节点",
+    "DOMAIN-SUFFIX,cp4.cloudflare.com,💎 纯净节点",
+    "DOMAIN-SUFFIX,gspe1-ssl.ls.apple.com,💎 纯净节点",
+    // Google Core Ecosystem -> 💎 纯净节点 (prevents Google account region drift & risk control)
+    "GEOSITE,google,💎 纯净节点",
+    "GEOIP,google,💎 纯净节点,no-resolve",
 
     // General Overseas -> 🚀 日常出海
     "GEOSITE,github,🚀 日常出海",
@@ -362,8 +367,6 @@ function buildRules() {
     "GEOSITE,x,🚀 日常出海",
     "GEOIP,twitter,🚀 日常出海,no-resolve",
     "GEOIP,facebook,🚀 日常出海,no-resolve",
-    "GEOSITE,google,🚀 日常出海",
-    "GEOIP,google,🚀 日常出海,no-resolve",
 
     "GEOSITE,apple-cn,DIRECT",
     "GEOSITE,icloud,DIRECT",
@@ -390,15 +393,15 @@ function buildMultiProviderGroups(providerNames) {
     : "测试|\\btest\\b";
   const RE2_AUTO_EXCLUDE = `(?i)${baseExclude}`;
 
-  const hasWhitelist = Boolean(USER_OPTIONS.verifiedAiWhitelistRegex);
-  const RE2_AI_GLOBAL_FILTER = hasWhitelist
-    ? `(?i)(${USER_OPTIONS.verifiedAiWhitelistRegex})`
+  const hasWhitelist = Boolean(USER_OPTIONS.verifiedCleanWhitelistRegex);
+  const RE2_CLEAN_GLOBAL_FILTER = hasWhitelist
+    ? `(?i)(${USER_OPTIONS.verifiedCleanWhitelistRegex})`
     : AI_DEFAULT_NON_RESTRICTED_RE2;
-  const RE2_AI_AUTO_EXCLUDE = USER_OPTIONS.pollutedOrUnstableAiRegex
-    ? `(?i)${baseExclude}|${USER_OPTIONS.pollutedOrUnstableAiRegex}`
+  const RE2_CLEAN_AUTO_EXCLUDE = USER_OPTIONS.pollutedOrUnstableCleanRegex
+    ? `(?i)${baseExclude}|${USER_OPTIONS.pollutedOrUnstableCleanRegex}`
     : RE2_AUTO_EXCLUDE;
-  const RE2_AI_MANUAL_EXCLUDE = USER_OPTIONS.pollutedOrUnstableAiRegex
-    ? `(?i)测试|\\btest\\b|${USER_OPTIONS.pollutedOrUnstableAiRegex}`
+  const RE2_CLEAN_MANUAL_EXCLUDE = USER_OPTIONS.pollutedOrUnstableCleanRegex
+    ? `(?i)测试|\\btest\\b|${USER_OPTIONS.pollutedOrUnstableCleanRegex}`
     : "(?i)测试|\\btest\\b";
 
   const corridorMap = {
@@ -410,11 +413,11 @@ function buildMultiProviderGroups(providerNames) {
   const RE2_CORRIDOR = corridorMap[USER_OPTIONS.corridor] || corridorMap.east;
 
   const asiaChain = [];
-  const aiGlobalChain = [];
+  const cleanGlobalChain = [];
   const hiddenInternalGroups = [];
 
-  const globalAiProvs =
-    USER_OPTIONS.aiCleanProvidersByCountry.ALL || providerNames;
+  const globalCleanProvs =
+    USER_OPTIONS.cleanProvidersByCountry.ALL || providerNames;
 
   providerNames.forEach((prov, idx) => {
     const isPrimary = idx === 0;
@@ -428,48 +431,55 @@ function buildMultiProviderGroups(providerNames) {
       "exclude-filter": RE2_AUTO_EXCLUDE,
     });
 
-    if (globalAiProvs.includes(prov)) {
-      const aiAllId = `_内部_${prov}_AI全区`;
-      aiGlobalChain.push(aiAllId);
+    if (globalCleanProvs.includes(prov)) {
+      const cleanAllId = `_内部_${prov}_纯净全区`;
+      cleanGlobalChain.push(cleanAllId);
       hiddenInternalGroups.push({
-        name: aiAllId,
+        name: cleanAllId,
         ...URL_TEST_AI_STRICT,
         use: [prov],
-        filter: RE2_AI_GLOBAL_FILTER,
-        "exclude-filter": RE2_AI_AUTO_EXCLUDE,
+        filter: RE2_CLEAN_GLOBAL_FILTER,
+        "exclude-filter": RE2_CLEAN_AUTO_EXCLUDE,
       });
     }
   });
 
-  // Build regional AI pairs (容灾 + 极速) for Top-2 fastest verified non-US countries + US
-  const aiCountries = unique([...USER_OPTIONS.aiTopCountries.slice(0, 2), "US"]);
-  const aiRegionalQuickNames = [];
-  const aiRegionalGroups = [];
+  // Build regional clean pairs (容灾 + 极速) for Top-2 fastest verified non-US countries + US
+  const cleanCountries = unique([...USER_OPTIONS.cleanTopCountries.slice(0, 2), "US"]);
+  const cleanRegionalQuickNames = [];
+  const cleanRegionalGroups = [];
+  let preferredFailoverName = null;
 
-  for (const cc of aiCountries) {
+  for (const cc of cleanCountries) {
     const meta = COUNTRY_META[cc];
     if (!meta) continue;
     const validProvs =
-      USER_OPTIONS.aiCleanProvidersByCountry[cc] || providerNames;
+      USER_OPTIONS.cleanProvidersByCountry[cc] || providerNames;
     if (!validProvs || validProvs.length === 0) continue;
 
     const ccChain = [];
     for (const prov of validProvs) {
-      const gid = `_内部_${prov}_AI_${cc}`;
+      const gid = `_内部_${prov}_纯净_${cc}`;
       ccChain.push(gid);
       hiddenInternalGroups.push({
         name: gid,
         ...URL_TEST_AI_STRICT,
         use: [prov],
         filter: meta.re2,
-        "exclude-filter": RE2_AI_AUTO_EXCLUDE,
+        "exclude-filter": RE2_CLEAN_AUTO_EXCLUDE,
       });
     }
 
-    const failoverName = `${meta.label} AI 容灾`;
-    const fastName = `${meta.label} AI 极速`;
-    aiRegionalQuickNames.push(failoverName, fastName);
-    aiRegionalGroups.push(
+    const failoverName = `${meta.label}纯净容灾`;
+    const fastName = `${meta.label}纯净极速`;
+    if (
+      USER_OPTIONS.preferredCleanRegion &&
+      USER_OPTIONS.preferredCleanRegion.toUpperCase() === cc
+    ) {
+      preferredFailoverName = failoverName;
+    }
+    cleanRegionalQuickNames.push(failoverName, fastName);
+    cleanRegionalGroups.push(
       {
         name: failoverName,
         ...FALLBACK_AI_STRICT,
@@ -480,7 +490,7 @@ function buildMultiProviderGroups(providerNames) {
         ...URL_TEST_AI_STRICT,
         use: validProvs,
         filter: meta.re2,
-        "exclude-filter": RE2_AI_AUTO_EXCLUDE,
+        "exclude-filter": RE2_CLEAN_AUTO_EXCLUDE,
       }
     );
   }
@@ -492,6 +502,13 @@ function buildMultiProviderGroups(providerNames) {
     "🇸🇬 新加坡自动",
     "🇺🇸 美国自动",
   ];
+
+  const cleanGroupOrder = unique([
+    preferredFailoverName,
+    "🛡️ 纯净自动容灾 (主力优先)",
+    "⚡ 纯净自动极速 (全场最快)",
+    ...cleanRegionalQuickNames,
+  ]);
 
   return [
     // ========== 5 Minimalist Visible UI Cards ==========
@@ -506,23 +523,26 @@ function buildMultiProviderGroups(providerNames) {
         "DIRECT",
       ],
     },
-    // 🤖 AI 专线: 2 Global Modes + (Top-2 Fastest Countries + US) Failover/Speed Pairs + Verified Clean Single Nodes
+    // 💎 纯净节点: AI + Google Core Ecosystem (anti-region-drift & anti-"送中")
     {
-      name: "🤖 AI 专线",
+      name: "💎 纯净节点",
       type: "select",
-      proxies: [
-        "🛡️ AI 自动容灾 (主力优先)",
-        "⚡ AI 自动极速 (全场最快)",
-        ...aiRegionalQuickNames,
-      ],
-      use: globalAiProvs,
-      filter: RE2_AI_GLOBAL_FILTER,
-      "exclude-filter": RE2_AI_MANUAL_EXCLUDE,
+      proxies: cleanGroupOrder,
+      use: globalCleanProvs,
+      filter: RE2_CLEAN_GLOBAL_FILTER,
+      "exclude-filter": RE2_CLEAN_MANUAL_EXCLUDE,
     },
+    // 📺 视频流媒体: defaults to ⚡ 纯净自动极速 (fast 1x non-"送中" nodes, avoids burning 3x US quota)
     {
       name: "📺 视频流媒体",
       type: "select",
-      proxies: ["🚀 日常出海", ...regionShortcuts, "📋 手动选节点"],
+      proxies: [
+        "⚡ 纯净自动极速 (全场最快)",
+        "💎 纯净节点",
+        "🚀 日常出海",
+        ...regionShortcuts,
+        "📋 手动选节点",
+      ],
     },
     {
       name: "📋 手动选节点",
@@ -549,18 +569,18 @@ function buildMultiProviderGroups(providerNames) {
       "exclude-filter": RE2_AUTO_EXCLUDE,
     },
     {
-      name: "🛡️ AI 自动容灾 (主力优先)",
+      name: "🛡️ 纯净自动容灾 (主力优先)",
       ...FALLBACK_AI_STRICT,
-      proxies: aiGlobalChain,
+      proxies: cleanGlobalChain,
     },
     {
-      name: "⚡ AI 自动极速 (全场最快)",
+      name: "⚡ 纯净自动极速 (全场最快)",
       ...URL_TEST_AI_STRICT,
-      use: globalAiProvs,
-      filter: RE2_AI_GLOBAL_FILTER,
-      "exclude-filter": RE2_AI_AUTO_EXCLUDE,
+      use: globalCleanProvs,
+      filter: RE2_CLEAN_GLOBAL_FILTER,
+      "exclude-filter": RE2_CLEAN_AUTO_EXCLUDE,
     },
-    ...aiRegionalGroups,
+    ...cleanRegionalGroups,
     { name: "🇭🇰 香港自动", ...URL_TEST_LAZY, use: providerNames, filter: COUNTRY_META.HK.re2, "exclude-filter": RE2_AUTO_EXCLUDE },
     { name: "🇯🇵 日本自动", ...URL_TEST_LAZY, use: providerNames, filter: COUNTRY_META.JP.re2, "exclude-filter": RE2_AUTO_EXCLUDE },
     { name: "🇹🇼 台湾自动", ...URL_TEST_LAZY, use: providerNames, filter: COUNTRY_META.TW.re2, "exclude-filter": RE2_AUTO_EXCLUDE },
@@ -568,9 +588,9 @@ function buildMultiProviderGroups(providerNames) {
     {
       name: "🇺🇸 美国自动",
       ...URL_TEST_AI_STRICT,
-      use: USER_OPTIONS.aiCleanProvidersByCountry.US || providerNames,
+      use: USER_OPTIONS.cleanProvidersByCountry.US || providerNames,
       filter: COUNTRY_META.US.re2,
-      "exclude-filter": RE2_AI_AUTO_EXCLUDE,
+      "exclude-filter": RE2_CLEAN_AUTO_EXCLUDE,
     },
     ...hiddenInternalGroups,
   ];
@@ -614,48 +634,55 @@ function main(config, profileName) {
     return sortByQuality(normal.length > 0 ? normal : matched);
   };
 
-  const whiteRe = USER_OPTIONS.verifiedAiWhitelistRegex
-    ? new RegExp(USER_OPTIONS.verifiedAiWhitelistRegex, "i")
+  const whiteRe = USER_OPTIONS.verifiedCleanWhitelistRegex
+    ? new RegExp(USER_OPTIONS.verifiedCleanWhitelistRegex, "i")
     : null;
-  const badAiRe = USER_OPTIONS.pollutedOrUnstableAiRegex
-    ? new RegExp(USER_OPTIONS.pollutedOrUnstableAiRegex, "i")
+  const badCleanRe = USER_OPTIONS.pollutedOrUnstableCleanRegex
+    ? new RegExp(USER_OPTIONS.pollutedOrUnstableCleanRegex, "i")
     : null;
 
-  const isCleanAiNode = (n) => {
+  const isCleanNode = (n) => {
     if (TEST_NODE_REGEX.test(n)) return false;
     if (whiteRe) return whiteRe.test(n);
-    return AI_DEFAULT_NON_RESTRICTED_JS.test(n) && (!badAiRe || !badAiRe.test(n));
+    return AI_DEFAULT_NON_RESTRICTED_JS.test(n) && (!badCleanRe || !badCleanRe.test(n));
   };
 
-  const aiCleanAll = sortByQuality(allRealNames.filter(isCleanAiNode));
-  const aiCleanAutoRaw = aiCleanAll.filter(isAutoCandidate);
-  const aiCleanAuto = aiCleanAutoRaw.length > 0 ? aiCleanAutoRaw : aiCleanAll;
+  const cleanAll = sortByQuality(allRealNames.filter(isCleanNode));
+  const cleanAutoRaw = cleanAll.filter(isAutoCandidate);
+  const cleanAuto = cleanAutoRaw.length > 0 ? cleanAutoRaw : cleanAll;
 
-  const singleAiQuickGroups = [];
-  const singleAiQuickNames = [];
-  if (aiCleanAuto.length > 0) {
-    singleAiQuickGroups.push({
-      name: "⚡ AI 自动极速",
+  const singleCleanQuickGroups = [];
+  const singleCleanQuickNames = [];
+  if (cleanAuto.length > 0) {
+    singleCleanQuickGroups.push({
+      name: "⚡ 纯净自动极速",
       ...URL_TEST_AI_STRICT,
-      proxies: aiCleanAuto,
+      proxies: cleanAuto,
     });
-    singleAiQuickNames.push("⚡ AI 自动极速");
+    singleCleanQuickNames.push("⚡ 纯净自动极速");
   }
 
-  const aiCountries = unique([...USER_OPTIONS.aiTopCountries.slice(0, 2), "US"]);
-  for (const cc of aiCountries) {
+  const cleanCountries = unique([...USER_OPTIONS.cleanTopCountries.slice(0, 2), "US"]);
+  let singlePreferredGroup = null;
+  for (const cc of cleanCountries) {
     const meta = COUNTRY_META[cc];
     if (!meta) continue;
-    const ccNodes = aiCleanAuto.filter((n) => meta.js.test(n));
-    const fallbackCcNodes = ccNodes.length > 0 ? ccNodes : aiCleanAll.filter((n) => meta.js.test(n));
+    const ccNodes = cleanAuto.filter((n) => meta.js.test(n));
+    const fallbackCcNodes = ccNodes.length > 0 ? ccNodes : cleanAll.filter((n) => meta.js.test(n));
     if (fallbackCcNodes.length > 0) {
-      const gname = `${meta.label} AI 极速`;
-      singleAiQuickGroups.push({
+      const gname = `${meta.label}纯净极速`;
+      singleCleanQuickGroups.push({
         name: gname,
         ...URL_TEST_AI_STRICT,
         proxies: fallbackCcNodes,
       });
-      singleAiQuickNames.push(gname);
+      singleCleanQuickNames.push(gname);
+      if (
+        USER_OPTIONS.preferredCleanRegion &&
+        USER_OPTIONS.preferredCleanRegion.toUpperCase() === cc
+      ) {
+        singlePreferredGroup = gname;
+      }
     }
   }
 
@@ -663,7 +690,7 @@ function main(config, profileName) {
   const jpAuto = pickRegionAuto(COUNTRY_META.JP.js);
   const twAuto = pickRegionAuto(COUNTRY_META.TW.js);
   const sgAuto = pickRegionAuto(COUNTRY_META.SG.js);
-  const usCleanPool = aiCleanAuto.filter((n) => COUNTRY_META.US.js.test(n));
+  const usCleanPool = cleanAuto.filter((n) => COUNTRY_META.US.js.test(n));
   const usAuto = usCleanPool.length > 0 ? usCleanPool : pickRegionAuto(COUNTRY_META.US.js);
 
   const corridorRegex =
@@ -680,11 +707,11 @@ function main(config, profileName) {
 
   const regionGroups = [];
   const regionNames = [];
-  const addRegionGroup = (name, nodes, isAiStrict) => {
+  const addRegionGroup = (name, nodes, isStrict) => {
     if (nodes.length > 0) {
       regionGroups.push({
         name,
-        ...(isAiStrict ? URL_TEST_AI_STRICT : URL_TEST_LAZY),
+        ...(isStrict ? URL_TEST_AI_STRICT : URL_TEST_LAZY),
         proxies: nodes,
       });
       regionNames.push(name);
@@ -714,18 +741,25 @@ function main(config, profileName) {
       ]),
     },
     {
-      name: "🤖 AI 专线",
+      name: "💎 纯净节点",
       type: "select",
       proxies: unique([
         ...extraNames,
-        ...singleAiQuickNames,
-        ...aiCleanAll,
+        singlePreferredGroup,
+        ...singleCleanQuickNames,
+        ...cleanAll,
       ]),
     },
     {
       name: "📺 视频流媒体",
       type: "select",
-      proxies: unique(["🚀 日常出海", ...regionNames, "📋 手动选节点"]),
+      proxies: unique([
+        singleCleanQuickNames.includes("⚡ 纯净自动极速") ? "⚡ 纯净自动极速" : null,
+        "💎 纯净节点",
+        "🚀 日常出海",
+        ...regionNames,
+        "📋 手动选节点",
+      ]),
     },
     {
       name: "📋 手动选节点",
@@ -742,7 +776,7 @@ function main(config, profileName) {
       ...URL_TEST_EAGER,
       proxies: generalAutoPool,
     },
-    ...singleAiQuickGroups,
+    ...singleCleanQuickGroups,
     ...regionGroups,
   ];
   config.rules = buildRules();

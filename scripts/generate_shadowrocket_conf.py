@@ -2,8 +2,10 @@
 # -*- coding: utf-8 -*-
 """
 Zero-dependency iOS Shadowrocket (.conf) Config Generator for cn-vpn-proxy-optimizer.
-Converts Mainland China corridor optimization, Three-Way DNS / pure-IP DoH,
-4-Gate Anti-"送中" AI node verification results (from verify_ai_nodes.py),
+Converts Mainland China corridor optimization, encrypted pure-IP DoH,
+4-Gate Anti-"送中" Clean Node verification results (from verify_ai_nodes.py),
+Google Core Ecosystem anti-region-drift routing (💎 纯净节点),
+YouTube clean-fast streaming (📺 视频流媒体 -> ⚡ 纯净自动极速),
 optional multi-subscription failover regexes, and optional corporate domain bypass
 into a lightweight, iOS 50MB-Jetsam-safe Shadowrocket .conf file (ready for AirDrop).
 """
@@ -52,7 +54,6 @@ def load_audit_whitelists(audit_json_path):
         return None
 
     data = json.load(open(audit_json_path, encoding="utf-8"))
-    # Support both verify_ai_nodes.py schema (clean_nodes) and raw list schema
     if isinstance(data, dict) and "clean_nodes" in data:
         clean = data["clean_nodes"]
         top2 = data.get("top_2_non_us_countries", [])
@@ -116,6 +117,7 @@ def generate_conf(
     corridor="east",
     ipv6=True,
     exclude_high_mult=True,
+    preferred_region="",
     primary_sub_regex="",
     backup_sub_regex="",
     company_domains=None,
@@ -125,7 +127,6 @@ def generate_conf(
     corridor_pat = CORRIDOR_REGEX.get(corridor, CORRIDOR_REGEX["east"])
     base_excl = f"{HIGH_MULT_EXCL}|{INFO_EXCL}" if exclude_high_mult else INFO_EXCL
 
-    # General Asia corridor regex (ICU negative lookahead excludes high-multiplier & info pseudo-nodes)
     all_asia_re = assert_no_comma(f"(?i)^(?!.*({base_excl})).*({corridor_pat})", "All_Asia")
     hk_re = assert_no_comma(f"(?i)^(?!.*({base_excl})).*(香港|🇭🇰|Hong Kong)", "HK")
     jp_re = assert_no_comma(f"(?i)^(?!.*({base_excl})).*(日本|🇯🇵|Japan)", "JP")
@@ -143,29 +144,27 @@ def generate_conf(
             "Backup_Asia",
         )
 
-    # AI Verified Whitelist or default non-restricted region fallback
     if audit_data:
-        ai_auto_re = assert_no_comma(audit_data["auto_regex"], "AI_Auto")
-        ai_all_re = assert_no_comma(audit_data["all_regex"], "AI_All")
-        ai_countries = list(audit_data["country_regexes"].keys())
-        ai_country_res = audit_data["country_regexes"]
-        us_auto_re = ai_country_res.get("US", us_fallback_re)
-        ai_comment = f"# 已内置四关反「送中」实测纯净 AI 白名单（共 {audit_data['clean_count']} 个节点，彻底拦截假地区/送中/丢包节点）"
+        clean_auto_re = assert_no_comma(audit_data["auto_regex"], "Clean_Auto")
+        clean_all_re = assert_no_comma(audit_data["all_regex"], "Clean_All")
+        clean_countries = list(audit_data["country_regexes"].keys())
+        clean_country_res = audit_data["country_regexes"]
+        us_auto_re = clean_country_res.get("US", us_fallback_re)
+        clean_comment = f"# 已内置四关反「送中」实测纯净节点白名单（共 {audit_data['clean_count']} 个节点，彻底拦截假地区/送中/丢包节点）"
     else:
-        ai_auto_re = assert_no_comma(
+        clean_auto_re = assert_no_comma(
             f"(?i)^(?!.*({base_excl}|香港|🇭🇰|Hong Kong|中国|CN)).*(新加坡|日本|韩国|台湾|美国|🇸🇬|🇯🇵|🇰🇷|🇹🇼|🇺🇸)",
-            "AI_Auto_Default",
+            "Clean_Auto_Default",
         )
-        ai_all_re = assert_no_comma(
+        clean_all_re = assert_no_comma(
             f"(?i)^(?!.*({INFO_EXCL}|香港|🇭🇰|Hong Kong|中国|CN)).*(新加坡|日本|韩国|台湾|美国|🇸🇬|🇯🇵|🇰🇷|🇹🇼|🇺🇸)",
-            "AI_All_Default",
+            "Clean_All_Default",
         )
-        ai_countries = ["SG", "JP", "US"]
-        ai_country_res = {"SG": sg_re, "JP": jp_re, "US": us_fallback_re}
+        clean_countries = ["SG", "JP", "US"]
+        clean_country_res = {"SG": sg_re, "JP": jp_re, "US": us_fallback_re}
         us_auto_re = us_fallback_re
-        ai_comment = "# 通用非受限区 AI 筛选（建议运行 scripts/verify_ai_nodes.py 传入 --ai-audit-json 锁定实测纯净白名单）"
+        clean_comment = "# 通用非受限区纯净筛选（建议运行 scripts/verify_ai_nodes.py 传入 --ai-audit-json 锁定实测纯净白名单）"
 
-    # Build [Proxy Group]
     proxy_groups = []
     if has_dual_sub:
         proxy_groups.append(
@@ -176,30 +175,39 @@ def generate_conf(
             "🚀 日常出海 = select, ⚡ 自动优选, 🇭🇰 香港自动, 🇯🇵 日本自动, 🇸🇬 新加坡自动, 🇺🇸 美国自动, DIRECT"
         )
 
-    ai_sub_names = ["⚡ AI 自动极速"]
-    ai_sub_defs = [
-        f"⚡ AI 自动极速 = url-test, interval=180, timeout=3, tolerance=50, url=https://ios.chat.openai.com/public-api/mobile/server_status/v1, policy-regex-filter={ai_auto_re}"
+    clean_sub_names = ["⚡ 纯净自动极速"]
+    clean_sub_defs = [
+        f"⚡ 纯净自动极速 = url-test, interval=180, timeout=3, tolerance=50, url=https://ios.chat.openai.com/public-api/mobile/server_status/v1, policy-regex-filter={clean_auto_re}"
     ]
-    for cc in ai_countries:
+    preferred_group_name = ""
+    for cc in clean_countries:
         label = COUNTRY_META.get(cc, (cc, cc))[0]
-        gname = f"{label} AI"
-        ai_sub_names.append(gname)
-        ai_sub_defs.append(
-            f"{gname} = url-test, interval=180, timeout=3, tolerance=50, url=https://ios.chat.openai.com/public-api/mobile/server_status/v1, policy-regex-filter={ai_country_res[cc]}"
+        gname = f"{label}纯净"
+        clean_sub_names.append(gname)
+        if preferred_region and cc.upper() == preferred_region.upper():
+            preferred_group_name = gname
+        clean_sub_defs.append(
+            f"{gname} = url-test, interval=180, timeout=3, tolerance=50, url=https://ios.chat.openai.com/public-api/mobile/server_status/v1, policy-regex-filter={clean_country_res[cc]}"
         )
 
+    # Put user's Google-account region first so Shadowrocket defaults to it immediately on import!
+    if preferred_group_name and preferred_group_name in clean_sub_names:
+        ordered_clean_entries = [preferred_group_name] + [x for x in clean_sub_names if x != preferred_group_name]
+    else:
+        ordered_clean_entries = clean_sub_names
+
     proxy_groups.append(
-        f"🤖 AI 专线 = select, {', '.join(ai_sub_names)}, 📋 AI 纯净单节点"
+        f"💎 纯净节点 = select, {', '.join(ordered_clean_entries)}, 📋 纯净单节点"
     )
     proxy_groups.append(
-        "📺 视频流媒体 = select, 🚀 日常出海, 🇭🇰 香港自动, 🇯🇵 日本自动, 🇸🇬 新加坡自动, 🇺🇸 美国自动"
+        f"📺 视频流媒体 = select, ⚡ 纯净自动极速, {', '.join([x for x in clean_sub_names if x != '⚡ 纯净自动极速'])}, 🚀 日常出海, 🇭🇰 香港自动"
     )
     proxy_groups.append("🛑 广告拦截 = select, REJECT, DIRECT")
 
     proxy_groups.append("")
     proxy_groups.append("# === 以下为自动测速、主备容灾与纯净单节点池（一般无需手动切换） ===")
     proxy_groups.append(
-        f"📋 AI 纯净单节点 = select, policy-regex-filter={ai_all_re}"
+        f"📋 纯净单节点 = select, policy-regex-filter={clean_all_re}"
     )
     if has_dual_sub:
         proxy_groups.append(
@@ -219,7 +227,7 @@ def generate_conf(
             f"⚡ 自动优选 = url-test, interval=300, timeout=4, tolerance=50, url=https://cp.cloudflare.com/generate_204, policy-regex-filter={all_asia_re}"
         )
 
-    proxy_groups.extend(ai_sub_defs)
+    proxy_groups.extend(clean_sub_defs)
     proxy_groups.extend(
         [
             f"🇭🇰 香港自动 = url-test, interval=300, timeout=4, tolerance=50, url=https://cp.cloudflare.com/generate_204, policy-regex-filter={hk_re}",
@@ -229,7 +237,6 @@ def generate_conf(
         ]
     )
 
-    # Skip proxy list + optional corporate domains
     skip_items = [
         "192.168.0.0/16",
         "10.0.0.0/8",
@@ -256,8 +263,8 @@ def generate_conf(
     conf_lines = [
         "# ======================================================================",
         "# Shadowrocket (小火箭) 大陆优化配置 — Generated by cn-vpn-proxy-optimizer",
-        "# 特性：加密 DoH 防劫持 · 防伪造测速 · 轻量化防 iOS 50MB 内存查杀 · 纯净 AI 专线",
-        ai_comment,
+        "# 特性：加密 DoH 防劫持 · 防伪造测速 · 轻量化防 iOS 50MB 内存查杀 · 纯净节点防 Google 账号风控",
+        clean_comment,
         "# 使用方法：在 Shadowrocket「配置」页导入本文件并设为使用，首页保持你自己的节点订阅即可",
         "# ======================================================================",
         "",
@@ -309,51 +316,52 @@ def generate_conf(
         "# 3. 轻量广告拦截（仅 ~12KB，防止 iOS NetworkExtension 内存溢出）",
         f"RULE-SET,{RULE_CDN}/AdvertisingLite/AdvertisingLite.list,🛑 广告拦截",
         "",
-        "# 4. 海外 AI 专线（ChatGPT / Claude / Gemini / Apple Intelligence / Perplexity / Grok）",
-        f"RULE-SET,{RULE_CDN}/OpenAI/OpenAI.list,🤖 AI 专线",
-        f"RULE-SET,{RULE_CDN}/Claude/Claude.list,🤖 AI 专线",
-        f"RULE-SET,{RULE_CDN}/Gemini/Gemini.list,🤖 AI 专线",
-        "DOMAIN-KEYWORD,cloudcode-pa,🤖 AI 专线",
-        "DOMAIN-KEYWORD,aicode,🤖 AI 专线",
-        "DOMAIN-KEYWORD,antigravity,🤖 AI 专线",
-        "DOMAIN-SUFFIX,chatgpt.com,🤖 AI 专线",
-        "DOMAIN-SUFFIX,oaistatic.com,🤖 AI 专线",
-        "DOMAIN-SUFFIX,oaiusercontent.com,🤖 AI 专线",
-        "DOMAIN-SUFFIX,sora.com,🤖 AI 专线",
-        "DOMAIN-SUFFIX,claude.ai,🤖 AI 专线",
-        "DOMAIN-SUFFIX,claude.com,🤖 AI 专线",
-        "DOMAIN-SUFFIX,anthropic.com,🤖 AI 专线",
-        "DOMAIN-SUFFIX,gemini.google.com,🤖 AI 专线",
-        "DOMAIN-SUFFIX,aistudio.google.com,🤖 AI 专线",
-        "DOMAIN-SUFFIX,generativelanguage.googleapis.com,🤖 AI 专线",
-        "DOMAIN-SUFFIX,notebooklm.google.com,🤖 AI 专线",
-        "DOMAIN-SUFFIX,notebooklm.google,🤖 AI 专线",
-        "DOMAIN-SUFFIX,labs.google,🤖 AI 专线",
-        "DOMAIN-SUFFIX,perplexity.ai,🤖 AI 专线",
-        "DOMAIN-SUFFIX,x.ai,🤖 AI 专线",
-        "DOMAIN-SUFFIX,grok.com,🤖 AI 专线",
-        "DOMAIN-SUFFIX,poe.com,🤖 AI 专线",
-        "DOMAIN-SUFFIX,cursor.com,🤖 AI 专线",
-        "DOMAIN-SUFFIX,cursor.sh,🤖 AI 专线",
-        "DOMAIN-SUFFIX,openrouter.ai,🤖 AI 专线",
-        "DOMAIN-SUFFIX,apple-relay.apple.com,🤖 AI 专线",
-        "DOMAIN-SUFFIX,apple-relay.cloudflare.com,🤖 AI 专线",
-        "DOMAIN-SUFFIX,apple-relay.fastly-edge.com,🤖 AI 专线",
-        "DOMAIN-SUFFIX,cp4.cloudflare.com,🤖 AI 专线",
-        "DOMAIN-SUFFIX,gspe1-ssl.ls.apple.com,🤖 AI 专线",
-        "",
-        "# 5. 视频流媒体",
+        "# 4. 视频流媒体优先拦截（YouTube 默认走 ⚡ 纯净自动极速，反送中且不烧 3x 美区流量）",
         f"RULE-SET,{RULE_CDN}/YouTube/YouTube.list,📺 视频流媒体",
         f"RULE-SET,{RULE_CDN}/Netflix/Netflix.list,📺 视频流媒体",
         f"RULE-SET,{RULE_CDN}/Disney/Disney.list,📺 视频流媒体",
         f"RULE-SET,{RULE_CDN}/Spotify/Spotify.list,📺 视频流媒体",
         f"RULE-SET,{RULE_CDN}/TikTok/TikTok.list,📺 视频流媒体",
         "",
-        "# 6. 常见海外服务 -> 🚀 日常出海",
+        "# 5. 💎 纯净节点（海外 AI + Google 核心全家桶同区锁定，防止 Google 账号归属地飘移与风控）",
+        f"RULE-SET,{RULE_CDN}/OpenAI/OpenAI.list,💎 纯净节点",
+        f"RULE-SET,{RULE_CDN}/Claude/Claude.list,💎 纯净节点",
+        f"RULE-SET,{RULE_CDN}/Gemini/Gemini.list,💎 纯净节点",
+        "DOMAIN-KEYWORD,cloudcode-pa,💎 纯净节点",
+        "DOMAIN-KEYWORD,aicode,💎 纯净节点",
+        "DOMAIN-KEYWORD,antigravity,💎 纯净节点",
+        "DOMAIN-SUFFIX,chatgpt.com,💎 纯净节点",
+        "DOMAIN-SUFFIX,oaistatic.com,💎 纯净节点",
+        "DOMAIN-SUFFIX,oaiusercontent.com,💎 纯净节点",
+        "DOMAIN-SUFFIX,sora.com,💎 纯净节点",
+        "DOMAIN-SUFFIX,claude.ai,💎 纯净节点",
+        "DOMAIN-SUFFIX,claude.com,💎 纯净节点",
+        "DOMAIN-SUFFIX,anthropic.com,💎 纯净节点",
+        "DOMAIN-SUFFIX,gemini.google.com,💎 纯净节点",
+        "DOMAIN-SUFFIX,aistudio.google.com,💎 纯净节点",
+        "DOMAIN-SUFFIX,generativelanguage.googleapis.com,💎 纯净节点",
+        "DOMAIN-SUFFIX,notebooklm.google.com,💎 纯净节点",
+        "DOMAIN-SUFFIX,notebooklm.google,💎 纯净节点",
+        "DOMAIN-SUFFIX,labs.google,💎 纯净节点",
+        "DOMAIN-SUFFIX,perplexity.ai,💎 纯净节点",
+        "DOMAIN-SUFFIX,x.ai,💎 纯净节点",
+        "DOMAIN-SUFFIX,grok.com,💎 纯净节点",
+        "DOMAIN-SUFFIX,poe.com,💎 纯净节点",
+        "DOMAIN-SUFFIX,cursor.com,💎 纯净节点",
+        "DOMAIN-SUFFIX,cursor.sh,💎 纯净节点",
+        "DOMAIN-SUFFIX,openrouter.ai,💎 纯净节点",
+        "DOMAIN-SUFFIX,apple-relay.apple.com,💎 纯净节点",
+        "DOMAIN-SUFFIX,apple-relay.cloudflare.com,💎 纯净节点",
+        "DOMAIN-SUFFIX,apple-relay.fastly-edge.com,💎 纯净节点",
+        "DOMAIN-SUFFIX,cp4.cloudflare.com,💎 纯净节点",
+        "DOMAIN-SUFFIX,gspe1-ssl.ls.apple.com,💎 纯净节点",
+        # Google 核心服务统一走 💎 纯净节点（不含已被上方拦截的 YouTube）
+        f"RULE-SET,{RULE_CDN}/Google/Google.list,💎 纯净节点",
+        "",
+        "# 6. 其余常见海外服务 -> 🚀 日常出海",
         f"RULE-SET,{RULE_CDN}/GitHub/GitHub.list,🚀 日常出海",
         f"RULE-SET,{RULE_CDN}/Telegram/Telegram.list,🚀 日常出海",
         f"RULE-SET,{RULE_CDN}/Twitter/Twitter.list,🚀 日常出海",
-        f"RULE-SET,{RULE_CDN}/Google/Google.list,🚀 日常出海",
         "",
         "# 7. Apple / Microsoft 国内 CDN 与国内网站直连（轻量 51KB 域名集 + 原生 GEOIP）",
         f"RULE-SET,{RULE_CDN}/Apple/Apple.list,DIRECT",
@@ -376,11 +384,12 @@ def generate_conf(
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Generate an iOS Shadowrocket (.conf) config from cn-vpn-proxy-optimizer settings and 4-gate AI audit results."
+        description="Generate an iOS Shadowrocket (.conf) config from cn-vpn-proxy-optimizer settings and 4-gate clean-node audit results."
     )
     parser.add_argument("--corridor", choices=["east", "south", "north", "inland"], default="east")
     parser.add_argument("--no-ipv6", action="store_true", help="Disable IPv6 in Shadowrocket config")
     parser.add_argument("--keep-high-mult", action="store_true", help="Do not exclude >=4x nodes in auto groups")
+    parser.add_argument("--preferred-region", default="", help="Default country code for 💎 纯净节点 matching user's Google ToS country (e.g. US, SG, JP)")
     parser.add_argument("--primary-regex", default="", help="Distinctive ICU regex matching Primary subscription nodes (for dual-sub failover)")
     parser.add_argument("--backup-regex", default="", help="Distinctive ICU regex matching Backup subscription nodes (for dual-sub failover)")
     parser.add_argument("--company-domains", nargs="*", default=[], help="Optional corporate domains to bypass directly")
@@ -393,6 +402,7 @@ def main():
         corridor=args.corridor,
         ipv6=not args.no_ipv6,
         exclude_high_mult=not args.keep_high_mult,
+        preferred_region=args.preferred_region,
         primary_sub_regex=args.primary_regex,
         backup_sub_regex=args.backup_regex,
         company_domains=args.company_domains,

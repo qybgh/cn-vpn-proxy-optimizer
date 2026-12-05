@@ -20,11 +20,15 @@ When a user has completed Clash/Mihomo optimization on desktop and wants to brin
 ```bash
 python3 <skill_dir>/scripts/generate_shadowrocket_conf.py \
   --corridor east \
+  --preferred-region US \
   --ai-audit-json /path/to/verify_ai_nodes_output.json \
   --primary-regex "\\|" \
   --backup-regex "【亚洲】" \
   --output ~/Desktop/shadowrocket-optimized.conf
 ```
+
+- `--preferred-region US` (optional) places `🇺🇸 美国纯净` first in `💎 纯净节点` so Shadowrocket automatically matches the user's Google account region upon import without manual switching.
+- `📺 视频流媒体` defaults to `⚡ 纯净自动极速` so YouTube stays completely off "送中" relays without burning expensive 3x US traffic packs.
 
 ## iPhone Import Steps (Zero Third-Party Servers)
 

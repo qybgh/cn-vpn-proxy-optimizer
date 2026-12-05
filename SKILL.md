@@ -90,20 +90,22 @@ Wait for explicit user confirmation before modifying any system or client config
 
 1. **Create Timestamped Backup + Rollback Script**:
    - Back up all target config files (`verge.yaml`, `config.yaml`, `dns_config.yaml`, `profiles.yaml`, `Merge.yaml`, `Script.js`, and ProxyBridge `.plist` if touched) into a dedicated backup directory and generate an executable `rollback.sh`.
-2. **4-Gate Multi-Country AI & Anti-"送中" Verification (`verify_ai_nodes.py`)**:
-   - **Every single item inside `🤖 AI 专线` (global auto modes, regional pairs, and individual selectable nodes across all multipliers) MUST pass real 4-gate verification**—never rely on node-name regex alone, and never leave unverified shortcuts or Google-"送中" nodes inside `🤖 AI 专线`.
+2. **4-Gate Multi-Country Clean Node & Anti-"送中" Verification (`verify_ai_nodes.py`)**:
+   - **Every single item inside `💎 纯净节点` (global auto modes, regional pairs, and individual selectable nodes across all multipliers) MUST pass real 4-gate verification**—never rely on node-name regex alone, and never leave unverified shortcuts or Google-"送中" nodes inside `💎 纯净节点`.
    - Run [verify_ai_nodes.py](./scripts/verify_ai_nodes.py) in its isolated temporary Mihomo sandbox (never touches live `cache.db`) against the user's subscription file(s) to audit **① OpenAI `200` + ② Cloudflare physical exit country + ③ Google GFE `youtube.com/premium` anti-"送中" (`unavail==False` & `INNERTUBE_CONTEXT_GL` not restricted—catches CN-polluted IPs that public Gemini API misses!) + ④ AGY `daily-cloudcode-pa.googleapis.com` & Gemini consecutive stability**:
      ```bash
      python3 <skill_dir>/scripts/verify_ai_nodes.py --data-dir "<clash_config_dir>" --profiles <sub1.yaml> [sub2.yaml ...]
      ```
-   - Structure `🤖 AI 专线` cleanly (not restricted to US-only!):
-     1. **2 Global Quick-Select Modes**: `🛡️ AI 自动容灾 (主力优先)` (`fallback`) + `⚡ AI 自动极速 (全场最快)` (`url-test`).
-     2. **Regional Pairs (`容灾` + `极速`) for Top-2 Fastest Verified Non-Restricted Countries + US** (from `top_2_non_us_countries`, e.g., `🇸🇬 新加坡`, `🇯🇵 日本`, `🇺🇸 美国`), populating `aiCleanProvidersByCountry` so Mihomo never creates an empty provider group when one subscription has 0 clean nodes in a given country!
-     3. **Verified Clean Individual Nodes** (`verified_whitelist_regex` / `exclude_regex`), keeping `AI_VERIFY_URL` (`https://ios.chat.openai.com/public-api/mobile/server_status/v1` with `"expected-status": "200"`) enabled for continuous real-time enforcement.
+   - Structure `💎 纯净节点` cleanly (covering **Overseas AI + Google Core Ecosystem** to prevent Google account region drift & risk control!):
+     1. **Optional Preferred Account-Region Pin**: Ask the user what country their Google account is associated with on `policies.google.com/terms` (e.g. `US`, `SG`, `JP`); place that country's clean failover group first (`USER_OPTIONS.preferredCleanRegion`) to eliminate cross-country hopping and Google risk-control triggers.
+     2. **2 Global Quick-Select Modes**: `🛡️ 纯净自动容灾 (主力优先)` (`fallback`) + `⚡ 纯净自动极速 (全场最快)` (`url-test`).
+     3. **Regional Pairs (`容灾` + `极速`) for Top-2 Fastest Verified Non-Restricted Countries + US** (from `top_2_non_us_countries`, e.g., `🇸🇬 新加坡`, `🇯🇵 日本`, `🇺🇸 美国`), populating `cleanProvidersByCountry` so Mihomo never creates an empty provider group when one subscription has 0 clean nodes in a given country!
+     4. **Verified Clean Individual Nodes** (`verified_whitelist_regex` / `exclude_regex`), keeping `AI_VERIFY_URL` (`https://ios.chat.openai.com/public-api/mobile/server_status/v1` with `"expected-status": "200"`) enabled for continuous real-time enforcement.
+   - **YouTube / Streaming Separation**: Keep `GEOSITE,youtube` matched *before* `GEOSITE,google` and default `📺 视频流媒体` to **`⚡ 纯净自动极速 (全场最快)`** so high-bandwidth YouTube traffic avoids both "送中" HK relays AND expensive 3x US traffic packs.
 3. **Generate Configuration from Templates**:
    - Use [mihomo-script-template.js](./references/mihomo-script-template.js) and client guidelines in [scenarios-and-clients.md](./references/scenarios-and-clients.md).
-   - Apply **Anti-Spoofing Test URL**: Use `https://cp.cloudflare.com/generate_204` for Asia/general groups and `expected-status: "200"` on `ios.chat.openai.com` for AI groups, with `unified-delay: true`, `tolerance: 50`, and quality-first node sorting (`IEPL/IPLC/专线/CN2/9929/V6` before `中转/直连`).
-   - Route `🤖 AI 专线` (including full Antigravity `PROCESS-NAME,language_server`, `DOMAIN-KEYWORD,cloudcode-pa`, `DOMAIN-KEYWORD,aicode`, `aiplatform.googleapis.com`, `oauth2.googleapis.com`, `accounts.google.com`, plus OpenAI, Claude/Anthropic, Google Gemini, Cursor, Perplexity, Grok, Copilot, Apple Intelligence) strictly to the 4-gate verified `🤖 AI 专线` group, while routing Chinese AI (`deepseek.com`, `kimi.com`, `doubao.com`, `qwen.ai`, `bigmodel.cn`, etc.) and Steam CN download CDNs to `DIRECT`.
+   - Apply **Anti-Spoofing Test URL**: Use `https://cp.cloudflare.com/generate_204` for Asia/general groups and `expected-status: "200"` on `ios.chat.openai.com` for clean-node groups, with `unified-delay: true`, `tolerance: 50`, and quality-first node sorting (`IEPL/IPLC/专线/CN2/9929/V6` before `中转/直连`).
+   - Route `💎 纯净节点` (including full Antigravity `PROCESS-NAME,language_server`, `DOMAIN-KEYWORD,cloudcode-pa`, `DOMAIN-KEYWORD,aicode`, `aiplatform.googleapis.com`, `oauth2.googleapis.com`, `accounts.google.com`, OpenAI, Claude/Anthropic, Google Gemini, Cursor, Perplexity, Grok, Copilot, Apple Intelligence, **and** `GEOSITE,google` / `GEOIP,google` excluding YouTube) strictly to the 4-gate verified `💎 纯净节点` group, while routing Chinese AI (`deepseek.com`, `kimi.com`, `doubao.com`, `qwen.ai`, `bigmodel.cn`, etc.) and Steam CN download CDNs to `DIRECT`.
    - If AGY + Scenario 2B/3 applies, verify or generate ProxyBridge config per [proxybridge-guide.md](./references/proxybridge-guide.md).
 4. **Offline Mihomo Core Pre-Flight (`mihomo -t`)**:
    - Simulate the merged output for every subscription and run `<mihomo_binary> -t -d <config_dir> -f <staged.yaml>`.
