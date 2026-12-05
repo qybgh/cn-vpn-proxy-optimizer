@@ -189,7 +189,7 @@ def generate_conf(
         )
 
     proxy_groups.append(
-        f"🤖 AI 专线 = select, {', '.join(ai_sub_names)}, policy-regex-filter={ai_all_re}"
+        f"🤖 AI 专线 = select, {', '.join(ai_sub_names)}, 📋 AI 纯净单节点"
     )
     proxy_groups.append(
         "📺 视频流媒体 = select, 🚀 日常出海, 🇭🇰 香港自动, 🇯🇵 日本自动, 🇸🇬 新加坡自动, 🇺🇸 美国自动"
@@ -197,7 +197,10 @@ def generate_conf(
     proxy_groups.append("🛑 广告拦截 = select, REJECT, DIRECT")
 
     proxy_groups.append("")
-    proxy_groups.append("# === 以下为自动测速与主备容灾组（一般无需手动切换） ===")
+    proxy_groups.append("# === 以下为自动测速、主备容灾与纯净单节点池（一般无需手动切换） ===")
+    proxy_groups.append(
+        f"📋 AI 纯净单节点 = select, policy-regex-filter={ai_all_re}"
+    )
     if has_dual_sub:
         proxy_groups.append(
             "🛡️ 自动容灾 = fallback, 🟢 主力亚太自动, 🟡 备用亚太自动, interval=180, timeout=4, url=https://cp.cloudflare.com/generate_204"
