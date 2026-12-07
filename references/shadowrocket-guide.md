@@ -20,14 +20,18 @@ When a user has completed Clash/Mihomo optimization on desktop and wants to brin
 ```bash
 python3 <skill_dir>/scripts/generate_shadowrocket_conf.py \
   --corridor east \
+  --exclude-cheap-transit \
   --preferred-region US \
+  --preferred-primary-regex "FixedUS-NodePrefix" \
   --ai-audit-json /path/to/verify_ai_nodes_output.json \
   --primary-regex "\\|" \
   --backup-regex "【亚洲】" \
   --output ~/Desktop/shadowrocket-optimized.conf
 ```
 
+- `--exclude-cheap-transit` (optional, recommended when subscriptions include ample IEPL/专线/VLESS/V6 lines) excludes public-internet `中转|直连` nodes from daily Asia auto groups to prevent high-loss relays from breaking Telegram / long-lived sockets.
 - `--preferred-region US` (optional) places `🇺🇸 美国纯净` first in `💎 纯净节点` so Shadowrocket automatically matches the user's Google account region upon import without manual switching.
+- `--preferred-primary-regex` (optional, paired with `--preferred-region`) upgrades the preferred clean country group from `url-test` into a `fallback` chain (`固定主力` -> `备胎池`), locking Google/AI traffic to a stable dedicated/fixed IP with automatic failover.
 - `📺 视频流媒体` defaults to `⚡ 纯净自动极速` so YouTube stays completely off "送中" relays without burning expensive 3x US traffic packs.
 
 ## iPhone Import Steps (Zero Third-Party Servers)

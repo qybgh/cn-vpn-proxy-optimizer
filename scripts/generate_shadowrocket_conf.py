@@ -117,7 +117,9 @@ def generate_conf(
     corridor="east",
     ipv6=True,
     exclude_high_mult=True,
+    exclude_cheap_transit=False,
     preferred_region="",
+    preferred_primary_regex="",
     primary_sub_regex="",
     backup_sub_regex="",
     company_domains=None,
@@ -126,21 +128,22 @@ def generate_conf(
     company_domains = [d.strip().lstrip(".") for d in (company_domains or []) if d.strip()]
     corridor_pat = CORRIDOR_REGEX.get(corridor, CORRIDOR_REGEX["east"])
     base_excl = f"{HIGH_MULT_EXCL}|{INFO_EXCL}" if exclude_high_mult else INFO_EXCL
+    daily_excl = f"{base_excl}|中转|直连" if exclude_cheap_transit else base_excl
 
-    all_asia_re = assert_no_comma(f"(?i)^(?!.*({base_excl})).*({corridor_pat})", "All_Asia")
-    hk_re = assert_no_comma(f"(?i)^(?!.*({base_excl})).*(香港|🇭🇰|Hong Kong)", "HK")
-    jp_re = assert_no_comma(f"(?i)^(?!.*({base_excl})).*(日本|🇯🇵|Japan)", "JP")
-    sg_re = assert_no_comma(f"(?i)^(?!.*({base_excl})).*(新加坡|🇸🇬|狮城|Singapore)", "SG")
+    all_asia_re = assert_no_comma(f"(?i)^(?!.*({daily_excl})).*({corridor_pat})", "All_Asia")
+    hk_re = assert_no_comma(f"(?i)^(?!.*({daily_excl})).*(香港|🇭🇰|Hong Kong)", "HK")
+    jp_re = assert_no_comma(f"(?i)^(?!.*({daily_excl})).*(日本|🇯🇵|Japan)", "JP")
+    sg_re = assert_no_comma(f"(?i)^(?!.*({daily_excl})).*(新加坡|🇸🇬|狮城|Singapore)", "SG")
     us_fallback_re = assert_no_comma(f"(?i)^(?!.*({base_excl})).*(美国|🇺🇸|美区|United States)", "US")
 
     has_dual_sub = bool(primary_sub_regex and backup_sub_regex)
     if has_dual_sub:
         pri_asia_re = assert_no_comma(
-            f"(?i)^(?!.*({base_excl}))(?=.*({primary_sub_regex})).*({corridor_pat})",
+            f"(?i)^(?!.*({daily_excl}))(?=.*({primary_sub_regex})).*({corridor_pat})",
             "Primary_Asia",
         )
         bak_asia_re = assert_no_comma(
-            f"(?i)^(?!.*({base_excl}))(?=.*({backup_sub_regex})).*({corridor_pat})",
+            f"(?i)^(?!.*({daily_excl}))(?=.*({backup_sub_regex})).*({corridor_pat})",
             "Backup_Asia",
         )
 
@@ -180,15 +183,31 @@ def generate_conf(
         f"⚡ 纯净自动极速 = url-test, interval=180, timeout=3, tolerance=50, url=https://ios.chat.openai.com/public-api/mobile/server_status/v1, policy-regex-filter={clean_auto_re}"
     ]
     preferred_group_name = ""
+    pref_primary_clean = assert_no_comma(preferred_primary_regex.strip(), "Preferred_Primary") if preferred_primary_regex else ""
     for cc in clean_countries:
         label = COUNTRY_META.get(cc, (cc, cc))[0]
         gname = f"{label}纯净"
         clean_sub_names.append(gname)
-        if preferred_region and cc.upper() == preferred_region.upper():
+        is_preferred = bool(preferred_region and cc.upper() == preferred_region.upper())
+        if is_preferred:
             preferred_group_name = gname
-        clean_sub_defs.append(
-            f"{gname} = url-test, interval=180, timeout=3, tolerance=50, url=https://ios.chat.openai.com/public-api/mobile/server_status/v1, policy-regex-filter={clean_country_res[cc]}"
-        )
+        if is_preferred and pref_primary_clean:
+            pri_name = f"{label}固定主力"
+            bak_name = f"{label}备胎池"
+            pri_re = pref_primary_clean if pref_primary_clean.startswith("(?") else f"(?i){pref_primary_clean}"
+            clean_sub_defs.append(
+                f"{gname} = fallback, {pri_name}, {bak_name}, interval=180, timeout=3, url=https://ios.chat.openai.com/public-api/mobile/server_status/v1"
+            )
+            clean_sub_defs.append(
+                f"{pri_name} = url-test, interval=180, timeout=3, tolerance=50, url=https://ios.chat.openai.com/public-api/mobile/server_status/v1, policy-regex-filter={pri_re}"
+            )
+            clean_sub_defs.append(
+                f"{bak_name} = url-test, interval=180, timeout=3, tolerance=50, url=https://ios.chat.openai.com/public-api/mobile/server_status/v1, policy-regex-filter={clean_country_res[cc]}"
+            )
+        else:
+            clean_sub_defs.append(
+                f"{gname} = url-test, interval=180, timeout=3, tolerance=50, url=https://ios.chat.openai.com/public-api/mobile/server_status/v1, policy-regex-filter={clean_country_res[cc]}"
+            )
 
     # Put user's Google-account region first so Shadowrocket defaults to it immediately on import!
     if preferred_group_name and preferred_group_name in clean_sub_names:
@@ -389,7 +408,9 @@ def main():
     parser.add_argument("--corridor", choices=["east", "south", "north", "inland"], default="east")
     parser.add_argument("--no-ipv6", action="store_true", help="Disable IPv6 in Shadowrocket config")
     parser.add_argument("--keep-high-mult", action="store_true", help="Do not exclude >=4x nodes in auto groups")
+    parser.add_argument("--exclude-cheap-transit", action="store_true", help="Exclude cheap public-internet 中转/直连 nodes from daily Asia auto groups (recommended when IEPL/专线/VLESS lines exist)")
     parser.add_argument("--preferred-region", default="", help="Default country code for 💎 纯净节点 matching user's Google ToS country (e.g. US, SG, JP)")
+    parser.add_argument("--preferred-primary-regex", default="", help="Optional ICU regex matching a fixed/dedicated primary node for --preferred-region (builds Primary -> Backup fallback chain)")
     parser.add_argument("--primary-regex", default="", help="Distinctive ICU regex matching Primary subscription nodes (for dual-sub failover)")
     parser.add_argument("--backup-regex", default="", help="Distinctive ICU regex matching Backup subscription nodes (for dual-sub failover)")
     parser.add_argument("--company-domains", nargs="*", default=[], help="Optional corporate domains to bypass directly")
@@ -402,7 +423,9 @@ def main():
         corridor=args.corridor,
         ipv6=not args.no_ipv6,
         exclude_high_mult=not args.keep_high_mult,
+        exclude_cheap_transit=args.exclude_cheap_transit,
         preferred_region=args.preferred_region,
+        preferred_primary_regex=args.preferred_primary_regex,
         primary_sub_regex=args.primary_regex,
         backup_sub_regex=args.backup_regex,
         company_domains=args.company_domains,

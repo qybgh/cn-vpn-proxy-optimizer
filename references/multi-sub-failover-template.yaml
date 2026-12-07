@@ -19,6 +19,7 @@ proxy-providers:
     health-check:
       enable: true
       url: https://cp.cloudflare.com/generate_204
+      expected-status: "204"
       interval: 300
       timeout: 4000
       lazy: false
@@ -34,6 +35,7 @@ proxy-providers:
     health-check:
       enable: true
       url: https://cp.cloudflare.com/generate_204
+      expected-status: "204"
       interval: 300
       timeout: 4000
       lazy: false

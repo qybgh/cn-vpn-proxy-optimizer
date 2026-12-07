@@ -8,6 +8,14 @@ const USER_OPTIONS = {
   enableIPv6: true,
   // Exclude >= 4x high-multiplier nodes from automatic url-test / fallback groups
   excludeHighMultiplierInAuto: true,
+  // Set true when your subscription(s) have ample IEPL/IPLC/专线/VLESS/V6 lines:
+  // excludes public-internet "中转/直连" nodes from daily auto url-test groups so 75ms high-loss transit nodes
+  // cannot hijack Telegram / SSH / long-lived connections (manual node list still retains all nodes).
+  // Note: Only enable in multi-provider mode after verifying each provider in asiaProviders still has matching non-transit nodes.
+  excludeCheapTransitInAuto: false,
+  // Optional subset of provider names that contain Asia/corridor nodes (leave empty [] to use all providers).
+  // Useful when aggregating a pure-US/EU fixed-IP subscription alongside Asia subscriptions to prevent empty-group errors.
+  asiaProviders: [],
   // Top 2 fastest verified non-US clean countries from scripts/verify_ai_nodes.py (paired with "US")
   cleanTopCountries: ["SG", "JP"],
   // Optional preferred fixed country for 💎 纯净节点 matching user's Google account ToS region (e.g. "US", "SG", "JP", or "" for auto failover first)
@@ -35,6 +43,7 @@ const AI_VERIFY_URL =
 const URL_TEST_LAZY = {
   type: "url-test",
   url: LATENCY_TEST_URL,
+  "expected-status": "204",
   interval: 300,
   timeout: 4000,
   tolerance: 50,
@@ -61,6 +70,7 @@ const URL_TEST_AI_STRICT = {
 const FALLBACK_HIDDEN = {
   type: "fallback",
   url: LATENCY_TEST_URL,
+  "expected-status": "204",
   interval: 180,
   timeout: 4000,
   lazy: false,
@@ -80,6 +90,7 @@ const FALLBACK_AI_STRICT = {
 const INFO_NODE_REGEX =
   /剩余|流量|到期|重置|官网|建议|套餐|过期|有效|网址|客服|通知|群组|频道|订阅|更新|Traffic|Expire|Reset|Website|Notice|Status/i;
 const HIGH_MULTIPLIER_REGEX = /([4-9]|[1-9]\d+)\s*[xX倍]/i;
+const CHEAP_TRANSIT_REGEX = /中转|直连/i;
 const TEST_NODE_REGEX = /测试|\btest\b/i;
 
 const COUNTRY_META = {
@@ -392,6 +403,19 @@ function buildMultiProviderGroups(providerNames) {
     ? "([4-9]|[1-9]\\d+)\\s*[xX倍]|测试|\\btest\\b"
     : "测试|\\btest\\b";
   const RE2_AUTO_EXCLUDE = `(?i)${baseExclude}`;
+  const RE2_DAILY_EXCLUDE = USER_OPTIONS.excludeCheapTransitInAuto
+    ? `(?i)${baseExclude}|中转|直连`
+    : RE2_AUTO_EXCLUDE;
+
+  const pickActiveProviders = (orderedAllowed) => {
+    if (!Array.isArray(orderedAllowed) || orderedAllowed.length === 0) {
+      return providerNames;
+    }
+    const matched = orderedAllowed.filter((p) => providerNames.includes(p));
+    return matched.length > 0 ? matched : providerNames;
+  };
+
+  const asiaProvs = pickActiveProviders(USER_OPTIONS.asiaProviders);
 
   const hasWhitelist = Boolean(USER_OPTIONS.verifiedCleanWhitelistRegex);
   const RE2_CLEAN_GLOBAL_FILTER = hasWhitelist
@@ -416,10 +440,11 @@ function buildMultiProviderGroups(providerNames) {
   const cleanGlobalChain = [];
   const hiddenInternalGroups = [];
 
-  const globalCleanProvs =
-    USER_OPTIONS.cleanProvidersByCountry.ALL || providerNames;
+  const globalCleanProvs = pickActiveProviders(
+    USER_OPTIONS.cleanProvidersByCountry.ALL
+  );
 
-  providerNames.forEach((prov, idx) => {
+  asiaProvs.forEach((prov, idx) => {
     const isPrimary = idx === 0;
     const asiaId = `_内部_${prov}_日常亚太`;
     asiaChain.push(asiaId);
@@ -428,20 +453,20 @@ function buildMultiProviderGroups(providerNames) {
       ...(isPrimary ? URL_TEST_EAGER : URL_TEST_LAZY),
       use: [prov],
       filter: RE2_CORRIDOR,
-      "exclude-filter": RE2_AUTO_EXCLUDE,
+      "exclude-filter": RE2_DAILY_EXCLUDE,
     });
+  });
 
-    if (globalCleanProvs.includes(prov)) {
-      const cleanAllId = `_内部_${prov}_纯净全区`;
-      cleanGlobalChain.push(cleanAllId);
-      hiddenInternalGroups.push({
-        name: cleanAllId,
-        ...URL_TEST_AI_STRICT,
-        use: [prov],
-        filter: RE2_CLEAN_GLOBAL_FILTER,
-        "exclude-filter": RE2_CLEAN_AUTO_EXCLUDE,
-      });
-    }
+  globalCleanProvs.forEach((prov) => {
+    const cleanAllId = `_内部_${prov}_纯净全区`;
+    cleanGlobalChain.push(cleanAllId);
+    hiddenInternalGroups.push({
+      name: cleanAllId,
+      ...URL_TEST_AI_STRICT,
+      use: [prov],
+      filter: RE2_CLEAN_GLOBAL_FILTER,
+      "exclude-filter": RE2_CLEAN_AUTO_EXCLUDE,
+    });
   });
 
   // Build regional clean pairs (容灾 + 极速) for Top-2 fastest verified non-US countries + US
@@ -564,9 +589,9 @@ function buildMultiProviderGroups(providerNames) {
     {
       name: "⚡ 极速混选 (多机场谁快用谁)",
       ...URL_TEST_LAZY,
-      use: providerNames,
+      use: asiaProvs,
       filter: RE2_CORRIDOR,
-      "exclude-filter": RE2_AUTO_EXCLUDE,
+      "exclude-filter": RE2_DAILY_EXCLUDE,
     },
     {
       name: "🛡️ 纯净自动容灾 (主力优先)",
@@ -581,10 +606,10 @@ function buildMultiProviderGroups(providerNames) {
       "exclude-filter": RE2_CLEAN_AUTO_EXCLUDE,
     },
     ...cleanRegionalGroups,
-    { name: "🇭🇰 香港自动", ...URL_TEST_LAZY, use: providerNames, filter: COUNTRY_META.HK.re2, "exclude-filter": RE2_AUTO_EXCLUDE },
-    { name: "🇯🇵 日本自动", ...URL_TEST_LAZY, use: providerNames, filter: COUNTRY_META.JP.re2, "exclude-filter": RE2_AUTO_EXCLUDE },
-    { name: "🇹🇼 台湾自动", ...URL_TEST_LAZY, use: providerNames, filter: COUNTRY_META.TW.re2, "exclude-filter": RE2_AUTO_EXCLUDE },
-    { name: "🇸🇬 新加坡自动", ...URL_TEST_LAZY, use: providerNames, filter: COUNTRY_META.SG.re2, "exclude-filter": RE2_AUTO_EXCLUDE },
+    { name: "🇭🇰 香港自动", ...URL_TEST_LAZY, use: asiaProvs, filter: COUNTRY_META.HK.re2, "exclude-filter": RE2_DAILY_EXCLUDE },
+    { name: "🇯🇵 日本自动", ...URL_TEST_LAZY, use: asiaProvs, filter: COUNTRY_META.JP.re2, "exclude-filter": RE2_DAILY_EXCLUDE },
+    { name: "🇹🇼 台湾自动", ...URL_TEST_LAZY, use: asiaProvs, filter: COUNTRY_META.TW.re2, "exclude-filter": RE2_DAILY_EXCLUDE },
+    { name: "🇸🇬 新加坡自动", ...URL_TEST_LAZY, use: asiaProvs, filter: COUNTRY_META.SG.re2, "exclude-filter": RE2_DAILY_EXCLUDE },
     {
       name: "🇺🇸 美国自动",
       ...URL_TEST_AI_STRICT,
@@ -631,7 +656,12 @@ function main(config, profileName) {
   const pickRegionAuto = (regex) => {
     const matched = allRealNames.filter((n) => regex.test(n));
     const normal = matched.filter(isAutoCandidate);
-    return sortByQuality(normal.length > 0 ? normal : matched);
+    const pool = normal.length > 0 ? normal : matched;
+    if (USER_OPTIONS.excludeCheapTransitInAuto) {
+      const noCheap = pool.filter((n) => !CHEAP_TRANSIT_REGEX.test(n));
+      if (noCheap.length > 0) return sortByQuality(noCheap);
+    }
+    return sortByQuality(pool);
   };
 
   const whiteRe = USER_OPTIONS.verifiedCleanWhitelistRegex
